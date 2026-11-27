@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The circuits of the book</title>
+<meta name="description" content="The circuits of the book Digital Systems from the Ground Up, chapter by chapter: examples for the circuit simulator, Logisim files, and the computer R&iacute;omhaire beag on one sheet.">
+<style>
+  :root {
+    --bg: #fbfaf6; --ink: #1c2530; --muted: #5a6573; --rule: #dcd6c8;
+    --accent: #1f5f9e; --panel: #ffffff; --code-bg: #f1eee6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141a21; --ink: #e9e6de; --muted: #a3acb8; --rule: #323c48;
+            --accent: #7fb4ea; --panel: #1b232c; --code-bg: #222c37; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 18px/1.6 Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 3.5rem 1.25rem 4rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; margin: 0 0 .5rem; letter-spacing: -.01em; }
+  .sub { font-size: 1.25rem; color: var(--muted); margin: 0 0 .4rem; }
+  .author { margin: 0 0 2.2rem; }
+  h2 { font: 600 1.05rem/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em;
+       text-transform: uppercase; color: var(--muted); margin: 2.8rem 0 .8rem;
+       padding-top: 1.4rem; border-top: 1px solid var(--rule); }
+  p { margin: 0 0 1rem; }
+  a { color: var(--accent); text-underline-offset: .15em; }
+  .button { display: inline-block; margin: .4rem 0 0; padding: .7rem 1.2rem; border-radius: .4rem;
+            background: var(--accent); color: var(--bg); text-decoration: none;
+            font: 600 1rem system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .note { color: var(--muted); font-size: .95rem; }
+  ol, ul { padding-left: 1.3rem; margin: 0 0 1rem; }
+  li { margin: .35rem 0; }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .88em; }
+  code { background: var(--code-bg); padding: .08em .35em; border-radius: .25rem; }
+  pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: .4rem; overflow-x: auto; margin: 0 0 1rem; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 1rem; font-size: .95rem; }
+  th, td { text-align: left; padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 .85rem system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .9rem; }
+  h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
+  .up { margin: 0 0 1.2rem; font: 600 .95rem system-ui, -apple-system, "Segoe UI", sans-serif; }
+  td:first-child { white-space: nowrap; }
+  .w { display: none; }
+  @media (min-width: 40rem) {
+    .files { table-layout: fixed; }
+    .files th:nth-child(1) { width: 6.5rem; }
+    .files th:nth-child(2) { width: 16.5rem; }
+  }
+  @media (max-width: 39.99rem) {       /* on a narrow screen every file is a block: chapter, name, description */
+    .files, .files tbody, .files tr, .files td { display: block; }
+    .files tr:first-child { display: none; }
+    .files tr { padding: .55rem 0; border-bottom: 1px solid var(--rule); }
+    .files td { border: 0; padding: .1rem 0; }
+    .files td:first-child { color: var(--muted); font-size: .85rem; }
+    .files .w { display: inline; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <!-- Written by tools/supplement/publish.py of the book's repository: change the tables there, not this file. -->
+  <p class="up"><a href="../">Digital Systems from the Ground Up</a></p>
+  <h1>The circuits of the book</h1>
+
+  <p>The chapters name the circuits that they use. Here they are in the order of the chapters:
+  the circuits that open in the circuit simulator in your browser, the Logisim files, and the
+  computer of the last part.</p>
+  <p class="note">The book is being written. The chapter and figure numbers are those of the draft
+  of 28 November 2026.</p>
+
+  <h2>Chapters 1 to 5: in the circuit simulator</h2>
+  <p>These circuits are built into the <a href="../circuit-bench/">circuit simulator</a>, in its
+  Examples menu. A link in the list opens the simulator with that circuit on the workplane. If a
+  circuit of your own was there, <em>Undo</em> brings it back.</p>
+  <div class="scroll">
+    <table>
+      <tr><th>Chapter</th><th>Circuit</th><th>What it shows</th></tr>
+      <tr><td>1, 2</td><td><a href="../circuit-bench/#example=Battery%2C%20push%20button%20and%20bulb">Battery, push button and bulb</a></td><td>The simplest circuit there is: a coin cell, a push button and a light bulb in one loop.</td></tr>
+      <tr><td>2</td><td><a href="../circuit-bench/#example=Measuring%20voltage%20and%20current">Measuring voltage and current</a></td><td>An LED circuit with two multimeters, one in the loop to measure the current and one across the LED to measure the voltage.</td></tr>
+      <tr><td>2</td><td><a href="../circuit-bench/#example=LED%20with%20a%20resistor">LED with a resistor</a></td><td>An LED and its resistor on a power supply, switched on and off with a slide switch.</td></tr>
+      <tr><td>2</td><td><a href="../circuit-bench/#example=An%20LED%20with%20no%20resistor">An LED with no resistor</a></td><td>An LED connected straight to a 9 V battery. Start the simulation to see why the resistor is there.</td></tr>
+      <tr><td>3</td><td><a href="../circuit-bench/#example=Printing%20on%20the%20display%20with%20switches">Printing on the display with switches</a></td><td>A two-line text display driven by hand: set the code of a character on eight switches and move the switch E to 1 and back.</td></tr>
+      <tr><td>4</td><td><a href="../circuit-bench/#example=Charging%20a%20capacitor">Charging a capacitor</a></td><td>A capacitor is charged through a resistor and then lights an LED, while a voltmeter shows its voltage.</td></tr>
+      <tr><td>4</td><td><a href="../circuit-bench/#example=An%20nMOS%20transistor%20as%20a%20switch">An nMOS transistor as a switch</a></td><td>The LED circuit broken by an nMOS transistor, with a slide switch on its gate.</td></tr>
+      <tr><td>4</td><td><a href="../circuit-bench/#example=A%20pMOS%20transistor%20as%20a%20switch">A pMOS transistor as a switch</a></td><td>The mirror image with a pMOS transistor.</td></tr>
+      <tr><td>5</td><td><a href="../circuit-bench/#example=A%20CMOS%20inverter">A CMOS inverter</a></td><td>A pMOS and an nMOS transistor as an inverter, with an LED and a voltmeter on the output.</td></tr>
+      <tr><td>5</td><td><a href="../circuit-bench/#example=A%20NAND%20gate%20chip%20on%20a%20breadboard">A NAND gate chip on a breadboard</a></td><td>A 7400 chip on a breadboard with two switches and an LED, wired as the chapter wires its inverter chip.</td></tr>
+    </table>
+  </div>
+  <p class="note">The Examples menu has two more circuits, which the book does not use: <em>A seven-segment display with a DIP switch</em> and <em>A potentiometer and a buzzer</em>.</p>
+
+  <h2>Chapters 5 to 16 and Appendices A and B: Logisim files</h2>
+  <p>Open these with <a href="https://github.com/pavelgladyshev/logisim-evolution-ucd">Logisim-evolution-ucd</a>, the simulator that the book
+  uses from the chapter on logic gates onwards. Every file is complete in itself.</p>
+  <p><a class="button" href="digital-systems-circuits.zip" download>Download all 25 files</a></p>
+  <p class="note">One ZIP archive, 66 kB, with this list as a text file.</p>
+  <div class="scroll">
+    <table class="files">
+      <tr><th>Chapter</th><th>File</th><th>What it is</th></tr>
+      <tr><td><span class="w">Chapter </span>5</td><td><a href="lock.circ" download><code>lock.circ</code></a></td><td>The combination lock of Figure 5.2, the first circuit that the book builds in Logisim.</td></tr>
+      <tr><td><span class="w">Chapter </span>6</td><td><a href="digit-decoder.circ" download><code>digit-decoder.circ</code></a></td><td>The beginning of the hexadecimal digit decoder on a seven-segment display: the AND gates of four digits, the fourth not yet connected.</td></tr>
+      <tr><td><span class="w">Chapter </span>6</td><td><a href="hex_decoder_initial.circ" download><code>hex_<wbr>decoder_<wbr>initial.circ</code></a></td><td>The AND gates of all sixteen digits, every row still wired for 0000: a start for finishing the decoder yourself.</td></tr>
+      <tr><td><span class="w">Chapters </span>6, 7</td><td><a href="hex_decoder_complete.circ" download><code>hex_<wbr>decoder_<wbr>complete.circ</code></a></td><td>The finished decoder as a sum of products, 151 gates.</td></tr>
+      <tr><td><span class="w">Chapter </span>6</td><td><a href="logically_equivalent_combinational_circuits_of_different_complexity.circ" download><code>logically_<wbr>equivalent_<wbr>combinational_<wbr>circuits_<wbr>of_<wbr>different_<wbr>complexity.circ</code></a></td><td>One truth table built twice: as a sum of products, and as a single OR gate.</td></tr>
+      <tr><td><span class="w">Chapter </span>7, Appendix A</td><td><a href="hex_decoder_simplified.circ" download><code>hex_<wbr>decoder_<wbr>simplified.circ</code></a></td><td>The same decoder with 45 gates, which Appendix A takes apart.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="decoder.circ" download><code>decoder.circ</code></a></td><td>A 3-to-8 decoder as a tree of AND gates, with Logisim’s own Decoder beside it.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="demultiplexer.circ" download><code>demultiplexer.circ</code></a></td><td>An 8-output demultiplexer as a tree, with Logisim’s own Demultiplexer beside it.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="multiplexer.circ" download><code>multiplexer.circ</code></a></td><td>An 8-input multiplexer made of seven 2-to-1 multiplexers, with Logisim’s own Multiplexer beside it.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="simple_alu.circ" download><code>simple_<wbr>alu.circ</code></a></td><td>A 4-bit ALU: an adder, a subtractor, a multiplier and a divider work side by side, and a multiplexer chooses one result.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom.circ" download><code>nor_<wbr>rom.circ</code></a></td><td>A NOR ROM of eight 8-bit words made of transistors, with nothing programmed: every word is 00.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom_example.circ" download><code>nor_<wbr>rom_<wbr>example.circ</code></a></td><td>The same ROM with data programmed into it, to compare with your own.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom_led.circ" download><code>nor_<wbr>rom_<wbr>led.circ</code></a></td><td>The NOR ROM with a seven-segment display on its data lines, ready to be programmed with digits.</td></tr>
+      <tr><td><span class="w">Chapter </span>9</td><td><a href="nand_rom.circ" download><code>nand_<wbr>rom.circ</code></a></td><td>A NAND ROM of eight 8-bit words: every word is FF except word 1.</td></tr>
+      <tr><td><span class="w">Chapter </span>10</td><td><a href="adder_example.circ" download><code>adder_<wbr>example.circ</code></a></td><td>The 4-bit adder of Figure 10.4, with DIP switches for the two numbers and an LED bar for the sum.</td></tr>
+      <tr><td><span class="w">Chapter </span>10</td><td><a href="signed_int_display.circ" download><code>signed_<wbr>int_<wbr>display.circ</code></a></td><td>A display for an 8-bit two’s complement number, in hexadecimal and in decimal with a minus sign: the circuit that a Try it box of Section 10.7 asks you to build.</td></tr>
+      <tr><td><span class="w">Chapter </span>11</td><td><a href="combinational_divider_and_multiplier.circ" download><code>combinational_<wbr>divider_<wbr>and_<wbr>multiplier.circ</code></a></td><td>A 4-bit array multiplier and a 4-bit restoring divider.</td></tr>
+      <tr><td><span class="w">Chapter </span>13</td><td><a href="latches.circ" download><code>latches.circ</code></a></td><td>SR latches of NOR and of NAND gates, gated SR latches and gated D latches, with buttons and LEDs.</td></tr>
+      <tr><td><span class="w">Chapter </span>13</td><td><a href="latch_in_class.circ" download><code>latch_<wbr>in_<wbr>class.circ</code></a></td><td>The loop of Figure 13.3a as it was built in a lecture, with separate OR gates and inverters.</td></tr>
+      <tr><td><span class="w">Chapter </span>13</td><td><a href="flip_flops.circ" download><code>flip_<wbr>flops.circ</code></a></td><td>Master-slave SR flip-flops, and D, T and JK flip-flops with asynchronous set and reset.</td></tr>
+      <tr><td><span class="w">Chapter </span>14</td><td><a href="register_example.circ" download><code>register_<wbr>example.circ</code></a></td><td>Logisim’s Register with an 8-bit input, an output and a clock.</td></tr>
+      <tr><td><span class="w">Chapter </span>14</td><td><a href="shift.circ" download><code>shift.circ</code></a></td><td>A 4-bit number sent over one wire: a shift register at each end.</td></tr>
+      <tr><td><span class="w">Chapter </span>14</td><td><a href="ram_idea.circ" download><code>ram_<wbr>idea.circ</code></a></td><td>A memory of eight 8-bit words built from D latches in a grid, with a decoder for the address.</td></tr>
+      <tr><td><span class="w">Chapter </span>16</td><td><a href="hex_code_printer.circ" download><code>hex_<wbr>code_<wbr>printer.circ</code></a></td><td>The hex code printer, the main example of the chapter: its datapath and its control unit.</td></tr>
+      <tr><td>Appendix B</td><td><a href="freq_sort_example.circ" download><code>freq_<wbr>sort_<wbr>example.circ</code></a></td><td>The datapath of the counting sort. Its controller is not finished: Appendix B gives what is needed and leaves the building to you.</td></tr>
+    </table>
+  </div>
+
+  <h2>Chapters 18 to 25: the computer</h2>
+  <p>The circuits of R&iacute;omhaire beag, among them <code>beag_harvard.circ</code> and
+  <code>beag_von_neumann.circ</code>, are in <a href="https://github.com/pavelgladyshev/riomhaire-beag">its own repository</a> with its
+  programs, its assembler, its simulator and its C compiler.</p>
+  <p><a class="button" href="beag-harvard-a3.pdf">The whole circuit on one sheet</a></p>
+  <p class="note">A PDF of one A3 page, 439 kB: <code>beag_harvard.circ</code> as Logisim shows
+  it at the start of a simulation, with outlines round the parts that Chapter 21 shows enlarged,
+  each marked with the number of its figure. Print it, or keep it open beside the chapter.</p>
+
+  <footer>
+    <p>&copy; 2026 Pavel Gladyshev.</p>
+  </footer>
+</main>
+</body>
+</html>

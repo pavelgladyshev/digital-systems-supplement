@@ -584,6 +584,19 @@
   var saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
   if (saved && Array.isArray(saved.parts) && saved.parts.length) { try { load(saved); undo.length = 0; } catch (e) { example('LED with a resistor'); undo.length = 0; } }
   else { example('LED with a resistor'); undo.length = 0; }
+  // A link that ends in #example=<the name of an example> opens that example: the list of the book's circuits uses it.
+  // The circuit that was on the workplane is not lost, Undo brings it back. The name is then taken out of the address,
+  // so that reloading the page does not put the example over later work.
+  function openLinked() {
+    var m = /^#example=(.+)$/.exec(location.hash), name = null;
+    if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { } }
+    if (name && Object.prototype.hasOwnProperty.call(EXAMPLES, name)) {
+      example(name);
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+    }
+  }
+  openLinked();
+  window.addEventListener('hashchange', openLinked);
   render();
   // The circuit as a picture of its own (an SVG document), for figures.
   function svgExport() {
