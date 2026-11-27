@@ -25,7 +25,7 @@
   // ---------- document changes ----------
   function checkpoint() { undo.push(JSON.stringify(doc)); if (undo.length > 200) undo.shift(); redo.length = 0; }
   function changed() { try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch (e) { } linkCache = null; if (running) simulate(1e-6); render(); }
-  // ---------- breadboards: a terminal that sits on a hole is plugged into it ----------
+  // ---------- a terminal that sits on a breadboard hole is plugged into it; two legs that touch are joined ----------
   var linkCache = null;
   function plugLinks() {
     var holes = {}, links = [];
@@ -37,6 +37,11 @@
         if (hole && Math.abs(q.x - hx) <= 2.5 && Math.abs(q.y - hy) <= 2.5) links.push({ from: { part: p.id, term: t }, to: hole, x: q.x, y: q.y });
       });
     });
+    var legs = [];
+    doc.parts.forEach(function (p) { if (!Parts[p.type].board) Object.keys(Parts[p.type].terms).forEach(function (t) { var q = termPos({ part: p.id, term: t }); legs.push({ ref: { part: p.id, term: t }, x: q.x, y: q.y }); }); });
+    legs.sort(function (a, b) { return a.x - b.x; });
+    for (var i = 0; i < legs.length; i++) for (var j = i + 1; j < legs.length && legs[j].x - legs[i].x <= 2.5; j++)
+      if (legs[i].ref.part !== legs[j].ref.part && Math.abs(legs[i].y - legs[j].y) <= 2.5) links.push({ from: legs[i].ref, to: legs[j].ref, x: legs[i].x, y: legs[i].y, touch: true });
     return links;
   }
   function simDoc() { if (!linkCache) linkCache = plugLinks(); return { parts: doc.parts, wires: doc.wires.concat(linkCache) }; }
@@ -128,12 +133,14 @@
     if (sel.has(p.id) && !cls) s += '<rect class="selbox" x="' + (b[0] - 5) + '" y="' + (b[1] - 5) + '" width="' + (b[2] - b[0] + 10) + '" height="' + (b[3] - b[1] + 10) + '" rx="4"/>';
     return s + '</g>';
   }
-  function poly(pts, curved) {            // the path of a wire: straight pieces, or one smooth curve through its bends
-    var d = 'M' + pts[0].x + ',' + pts[0].y, i;
-    if (!curved || pts.length < 3) { for (i = 1; i < pts.length; i++) d += 'L' + pts[i].x + ',' + pts[i].y; return d; }
-    for (i = 0; i < pts.length - 1; i++) {
-      var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-      d += 'C' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ',' + (p1.y + (p2.y - p0.y) / 6).toFixed(1) + ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ',' + (p2.y - (p3.y - p1.y) / 6).toFixed(1) + ' ' + p2.x + ',' + p2.y;
+  function poly(pts, curved) {            // the path of a wire: straight pieces, with rounded corners if it is curved
+    var d = 'M' + pts[0].x + ',' + pts[0].y, i, R = 16;
+    for (i = 1; i < pts.length; i++) {
+      var q = pts[i], a = pts[i - 1], b = pts[i + 1];
+      if (!curved || !b) { d += 'L' + q.x + ',' + q.y; continue; }
+      var la = Math.hypot(q.x - a.x, q.y - a.y), lb = Math.hypot(b.x - q.x, b.y - q.y), r = Math.min(R, la / 2, lb / 2);
+      if (r < 1) { d += 'L' + q.x + ',' + q.y; continue; }
+      d += 'L' + (q.x + (a.x - q.x) * r / la).toFixed(1) + ',' + (q.y + (a.y - q.y) * r / la).toFixed(1) + 'Q' + q.x + ',' + q.y + ' ' + (q.x + (b.x - q.x) * r / lb).toFixed(1) + ',' + (q.y + (b.y - q.y) * r / lb).toFixed(1);
     }
     return d;
   }
@@ -160,7 +167,8 @@
       if (sel.has(w.id) && !running) w.bends.forEach(function (q, j) { h += '<circle class="bend" data-bend="' + w.id + ':' + j + '" cx="' + q.x + '" cy="' + q.y + '" r="4.5"/>'; });
       h += '</g>';
     });
-    if (boards.length) (running && linkCache ? linkCache : plugLinks()).forEach(function (l) { h += '<circle cx="' + l.x + '" cy="' + l.y + '" r="2.8" fill="#16181b" pointer-events="none"/>'; });   // a leg in a hole
+    (running && linkCache ? linkCache : plugLinks()).forEach(function (l) {                              // a leg in a hole, or two legs joined
+      h += l.touch ? '<circle cx="' + l.x + '" cy="' + l.y + '" r="3.6" fill="#c9cdd3" stroke="#4d535b" stroke-width="1.2" pointer-events="none"/>' : '<circle cx="' + l.x + '" cy="' + l.y + '" r="2.8" fill="#16181b" pointer-events="none"/>'; });
     others.forEach(function (p) { h += termsOf(p); });
     if (mode && mode.type === 'wire') { var wp = poly([termPos(mode.from)].concat(mode.bends, [mode.cur]), wireCurved); h += '<path class="wire-case" d="' + wp + '"/><path class="wire" stroke="' + wireColour + '" d="' + wp + '"/>'; }
     if (mode && mode.type === 'place' && mode.shown) h += drawPart({ id: '', type: mode.ptype, x: mode.x, y: mode.y, rot: mode.rot || 0, flip: !!Parts[mode.ptype].flipped, props: mode.props || Parts[mode.ptype].defaults }, 'ghost');
@@ -224,13 +232,13 @@
       if (!running) h += '<label>Angle, degrees</label><input type="number" data-f="rot" step="15" value="' + p.rot + '">';
       if (!running) h += '<div class="btns"><button data-b="rot">Rotate</button><button data-b="flip">Flip</button><button data-b="dup">Duplicate</button><button data-b="del">Delete</button></div>';
     } else if (ids.length === 1 && (w = wire(ids[0]))) {
-      h += '<h2>Wire</h2><p>This wire is ' + (w.curved ? 'curved' : 'straight') + '. Press <kbd>C</kbd>, or the button beside the colours, to change that.</p><p>Press <kbd>Del</kbd> to delete it. Pick a colour in the toolbar. Double-click the wire to add a bend, drag a bend to move it.</p>';
+      h += '<h2>Wire</h2><p>This wire ' + (w.curved ? 'has rounded corners' : 'has sharp corners') + '. Press <kbd>C</kbd>, or the button beside the colours, to change that.</p><p>Press <kbd>Del</kbd> to delete it. Pick a colour in the toolbar. Double-click the wire to add a bend, drag a bend to move it.</p>';
       if (!running) h += '<div class="btns"><button data-b="del">Delete</button></div>';
     } else if (ids.length > 1) {
       h += '<h2>' + ids.length + ' items selected</h2><p>Drag to move them together. <kbd>Ctrl</kbd>+<kbd>C</kbd> copies, <kbd>Ctrl</kbd>+<kbd>V</kbd> pastes.</p>';
       if (!running) h += '<div class="btns"><button data-b="rot">Rotate</button><button data-b="flip">Flip</button><button data-b="dup">Duplicate</button><button data-b="del">Delete</button></div>';
     } else {
-      h += '<h2>How to use</h2><p>Drag parts from the left onto the workplane.</p><p>Click a terminal, then click free space to bend the wire, and click another terminal to finish.</p>' +
+      h += '<h2>How to use</h2><p>Drag parts from the left onto the workplane.</p><p>Click a terminal, then click free space to bend the wire, and click another terminal to finish. Two parts are also joined when a leg of one is put on a leg of the other.</p>' +
         '<p>Click a part to select it and set its value here. Drag over free space to select several.</p>' +
         '<p><kbd>R</kbd> rotate (<kbd>Shift</kbd>+<kbd>R</kbd> by 15°) · <kbd>H</kbd> flip · <kbd>Del</kbd> delete<br><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>D</kbd> copy, paste, duplicate<br><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd> undo, redo<br><kbd>F</kbd> fit · <kbd>+</kbd> <kbd>−</kbd> zoom</p><p>Scroll, or press the arrow keys, to move the view. <kbd>Ctrl</kbd> + scroll zooms. Dragging with the right button also moves the view.</p>' +
         '<p>Press <b>Start simulation</b> to switch the circuit on.</p>';
@@ -428,13 +436,14 @@
   window.addEventListener('resize', render);
 
   // ---------- examples ----------
+  function X(p, t) { return { part: p.id, term: t }; }
   var EXAMPLES = {
     'LED with a resistor': function () {
-      var s = addPart('supply', 0, 0), sw = addPart('slide', 150, -70), r = addPart('resistor', 280, -70), d = addPart('led', 380, -20);
-      addWire({ part: s.id, term: 'plus' }, { part: sw.id, term: 'com' }, COLOURS[0], [{ x: 20, y: 70 }, { x: 80, y: 70 }, { x: 80, y: -20 }, { x: 150, y: -20 }]);
-      addWire({ part: sw.id, term: 't2' }, { part: r.id, term: 'a' }, COLOURS[4], [{ x: 170, y: -20 }, { x: 210, y: -20 }, { x: 210, y: -70 }]);
-      addWire({ part: r.id, term: 'b' }, { part: d.id, term: 'anode' }, COLOURS[4], [{ x: 420, y: -70 }, { x: 420, y: 60 }, { x: 390, y: 60 }]);
-      addWire({ part: d.id, term: 'cathode' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 370, y: 110 }, { x: -20, y: 110 }]);
+      var s = addPart('supply', 0, 0), sw = addPart('slide', 150, -20, null, 270), r = addPart('resistor', 280, -30, null, 90), d = addPart('led', 330, 20, null, 90, true);
+      addPart('label', 123, -37, { text: 'on' }); addPart('label', 123, 3, { text: 'off' });
+      addWire(X(s, 'plus'), X(sw, 't2'), COLOURS[0], [{ x: 20, y: 70 }, { x: 90, y: 70 }, { x: 90, y: -80 }, { x: 210, y: -80 }, { x: 210, y: -40 }]);
+      addWire(X(sw, 'com'), X(r, 'a'), COLOURS[4], [{ x: 230, y: -20 }, { x: 230, y: -100 }, { x: 280, y: -100 }]);
+      addWire(X(d, 'cathode'), X(s, 'minus'), COLOURS[1], [{ x: 290, y: 100 }, { x: -20, y: 100 }]);
     },
     'Battery, push button and bulb': function () {
       var c = addPart('coin', 0, 0), b = addPart('button', 130, -90), l = addPart('bulb', 260, 20);
@@ -471,31 +480,39 @@
       addWire({ part: v.id, term: 'com' }, { part: c.id, term: 'minus' }, COLOURS[3], [{ x: 260, y: 160 }, { x: 150, y: 160 }]);
     },
     'An nMOS transistor as a switch': function () {
-      var s = addPart('supply', 0, 0), r = addPart('resistor', 160, -100), d = addPart('led', 300, -70), m = addPart('nmos', 300, 60, null, 0, true), sw = addPart('slide', 140, 40);
-      addPart('label', 140, 10, { text: '0      1' }); addPart('label', 215, 127, { text: 'gate' });
-      addWire({ part: s.id, term: 'plus' }, { part: r.id, term: 'a' }, COLOURS[0], [{ x: 20, y: 60 }, { x: 70, y: 60 }, { x: 70, y: -100 }]);
-      addWire({ part: r.id, term: 'b' }, { part: d.id, term: 'anode' }, COLOURS[4], [{ x: 340, y: -100 }, { x: 340, y: 0 }, { x: 310, y: 0 }]);
-      addWire({ part: d.id, term: 'cathode' }, { part: m.id, term: 'drain' }, COLOURS[5], [{ x: 290, y: 20 }, { x: 260, y: 20 }, { x: 260, y: 120 }, { x: 280, y: 120 }]);
-      addWire({ part: m.id, term: 'source' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 320, y: 170 }, { x: -20, y: 170 }]);
-      addWire({ part: sw.id, term: 'com' }, { part: m.id, term: 'gate' }, COLOURS[3], [{ x: 140, y: 140 }, { x: 300, y: 140 }]);
-      addWire({ part: sw.id, term: 't1' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 120, y: 160 }, { x: -20, y: 160 }]);
-      addWire({ part: sw.id, term: 't2' }, { part: s.id, term: 'plus' }, COLOURS[0], [{ x: 160, y: 80 }, { x: 190, y: 80 }, { x: 190, y: -20 }, { x: 80, y: -20 }, { x: 80, y: 70 }, { x: 20, y: 70 }]);
+      var s = addPart('supply', 0, 0), r = addPart('resistor', 280, -100, null, 90), d = addPart('led', 330, -50, null, 90, true), m = addPart('nmos', 330, 40, null, 90, true), sw = addPart('slide', 190, 40, null, 270);
+      addPart('label', 163, 23, { text: '1' }); addPart('label', 163, 63, { text: '0' }); addPart('label', 256, 30, { text: 'gate' });
+      addWire(X(s, 'plus'), X(r, 'a'), COLOURS[0], [{ x: 20, y: 80 }, { x: -90, y: 80 }, { x: -90, y: -170 }, { x: 280, y: -170 }]);
+      addWire(X(d, 'cathode'), X(m, 'drain'), COLOURS[5]);
+      addWire(X(sw, 'com'), X(m, 'gate'), COLOURS[3]);
+      addWire(X(sw, 't2'), X(s, 'plus'), COLOURS[0], [{ x: 245, y: 20 }, { x: 245, y: -150 }, { x: -72, y: -150 }, { x: -72, y: 64 }, { x: 12, y: 64 }]);
+      addWire(X(sw, 't1'), X(s, 'minus'), COLOURS[1], [{ x: 245, y: 60 }, { x: 245, y: 105 }, { x: -12, y: 105 }]);
+      addWire(X(m, 'source'), X(s, 'minus'), COLOURS[1], [{ x: 290, y: 122 }, { x: -28, y: 122 }]);
+    },
+    'A pMOS transistor as a switch': function () {
+      var s = addPart('supply', 0, 0), m = addPart('pmos', 330, -60, null, 90), r = addPart('resistor', 290, 0, null, 90), d = addPart('led', 340, 50, null, 90, true), sw = addPart('slide', 190, -60, null, 270);
+      addPart('label', 163, -77, { text: '1' }); addPart('label', 163, -37, { text: '0' }); addPart('label', 256, -70, { text: 'gate' });
+      addWire(X(s, 'plus'), X(m, 'source'), COLOURS[0], [{ x: 20, y: 80 }, { x: -90, y: 80 }, { x: -90, y: -140 }, { x: 290, y: -140 }]);
+      addWire(X(sw, 'com'), X(m, 'gate'), COLOURS[3]);
+      addWire(X(sw, 't2'), X(s, 'plus'), COLOURS[0], [{ x: 245, y: -80 }, { x: 245, y: -120 }, { x: -72, y: -120 }, { x: -72, y: 64 }, { x: 12, y: 64 }]);
+      addWire(X(sw, 't1'), X(s, 'minus'), COLOURS[1], [{ x: 245, y: -40 }, { x: 245, y: 105 }, { x: -12, y: 105 }]);
+      addWire(X(d, 'cathode'), X(s, 'minus'), COLOURS[1], [{ x: 300, y: 122 }, { x: -28, y: 122 }]);
     },
     'A CMOS inverter': function () {
-      var s = addPart('supply', 0, 0), sw = addPart('slide', 150, 0), mp = addPart('pmos', 300, -100), mn = addPart('nmos', 300, 70, null, 0, true), r = addPart('resistor', 440, 0, { ohms: 330 }), d = addPart('led', 520, 30, { colour: 'green' }), v = addPart('meter', 640, -10, { mode: 'V' });
-      addPart('label', 150, -30, { text: '0      1' }); addPart('label', 195, 137, { text: 'input' }); addPart('label', 440, -20, { text: 'output' });
-      addWire({ part: s.id, term: 'plus' }, { part: mp.id, term: 'source' }, COLOURS[0], [{ x: 20, y: 60 }, { x: 70, y: 60 }, { x: 70, y: -160 }, { x: 250, y: -160 }, { x: 250, y: -60 }, { x: 280, y: -60 }]);
-      addWire({ part: mn.id, term: 'source' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 320, y: 190 }, { x: -20, y: 190 }]);
-      addWire({ part: mp.id, term: 'drain' }, { part: mn.id, term: 'drain' }, COLOURS[4], [{ x: 320, y: -40 }, { x: 370, y: -40 }, { x: 370, y: 30 }, { x: 270, y: 30 }, { x: 270, y: 130 }, { x: 280, y: 130 }]);
-      addWire({ part: mp.id, term: 'drain' }, { part: r.id, term: 'a' }, COLOURS[4], [{ x: 320, y: -40 }, { x: 370, y: -40 }, { x: 370, y: 0 }]);
-      addWire({ part: mp.id, term: 'gate' }, { part: mn.id, term: 'gate' }, COLOURS[3], [{ x: 300, y: -20 }, { x: 230, y: -20 }, { x: 230, y: 150 }, { x: 300, y: 150 }]);
-      addWire({ part: sw.id, term: 'com' }, { part: mn.id, term: 'gate' }, COLOURS[3], [{ x: 150, y: 150 }, { x: 300, y: 150 }]);
-      addWire({ part: sw.id, term: 't1' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 130, y: 180 }, { x: -20, y: 180 }]);
-      addWire({ part: sw.id, term: 't2' }, { part: s.id, term: 'plus' }, COLOURS[0], [{ x: 170, y: 40 }, { x: 200, y: 40 }, { x: 200, y: -70 }, { x: 80, y: -70 }, { x: 80, y: 70 }, { x: 20, y: 70 }]);
-      addWire({ part: r.id, term: 'b' }, { part: d.id, term: 'anode' }, COLOURS[4], [{ x: 560, y: 0 }, { x: 560, y: 100 }, { x: 530, y: 100 }]);
-      addWire({ part: d.id, term: 'cathode' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 510, y: 200 }, { x: -20, y: 200 }]);
-      addWire({ part: v.id, term: 'pos' }, { part: r.id, term: 'a' }, COLOURS[5], [{ x: 660, y: 80 }, { x: 590, y: 80 }, { x: 590, y: -50 }, { x: 400, y: -50 }]);
-      addWire({ part: v.id, term: 'com' }, { part: s.id, term: 'minus' }, COLOURS[1], [{ x: 620, y: 210 }, { x: -20, y: 210 }]);
+      var s = addPart('supply', 0, 0), sw = addPart('slide', 230, 10, null, 270), mp = addPart('pmos', 430, -60, null, 90), mn = addPart('nmos', 430, 80, null, 90, true),
+          r = addPart('resistor', 520, 50, { ohms: 330 }, 90), d = addPart('led', 570, 100, { colour: 'green' }, 90, true), v = addPart('meter', 680, -60, { mode: 'V' });
+      addPart('label', 203, -7, { text: '1' }); addPart('label', 203, 33, { text: '0' }); addPart('label', 300, -2, { text: 'input' }); addPart('label', 465, -2, { text: 'output' });
+      addWire(X(s, 'plus'), X(mp, 'source'), COLOURS[0], [{ x: 20, y: 80 }, { x: -90, y: 80 }, { x: -90, y: -150 }, { x: 390, y: -150 }]);
+      addWire(X(sw, 't2'), X(s, 'plus'), COLOURS[0], [{ x: 285, y: -10 }, { x: 285, y: -130 }, { x: -72, y: -130 }, { x: -72, y: 64 }, { x: 12, y: 64 }]);
+      addWire(X(sw, 't1'), X(s, 'minus'), COLOURS[1], [{ x: 285, y: 30 }, { x: 285, y: 120 }, { x: -12, y: 120 }]);
+      addWire(X(mn, 'source'), X(s, 'minus'), COLOURS[1], [{ x: 390, y: 137 }, { x: -24, y: 137 }]);
+      addWire(X(sw, 'com'), X(mp, 'gate'), COLOURS[3], [{ x: 330, y: 10 }, { x: 345, y: -60 }]);
+      addWire(X(sw, 'com'), X(mn, 'gate'), COLOURS[3], [{ x: 330, y: 10 }, { x: 345, y: 80 }]);
+      addWire(X(mp, 'drain'), X(mn, 'drain'), COLOURS[4], [{ x: 372, y: -25 }, { x: 372, y: 45 }]);
+      addWire(X(mp, 'drain'), X(r, 'a'), COLOURS[4], [{ x: 405, y: 10 }]);
+      addWire(X(d, 'cathode'), X(s, 'minus'), COLOURS[1], [{ x: 530, y: 154 }, { x: -36, y: 154 }]);
+      addWire(X(v, 'pos'), X(r, 'a'), COLOURS[5], [{ x: 700, y: 40 }, { x: 560, y: 40 }]);
+      addWire(X(v, 'com'), X(s, 'minus'), COLOURS[1], [{ x: 660, y: 171 }, { x: -48, y: 171 }]);
     },
     'Printing on the display with switches': function () {
       var names = ['rs', 'e', 'd7', 'd6', 'd5', 'd4', 'd3', 'd2', 'd1', 'd0'], lcd = addPart('lcd', 0, 60), s = addPart('supply', -420, -230), sw = [], i, T = function (p, t) { return { part: p.id, term: t }; };
@@ -559,7 +576,7 @@
       addWire(T(z, 'minus'), T(s, 'minus'), COLOURS[1], [{ x: 290, y: 190 }, { x: -20, y: 190 }]);
     }
   };
-  function example(name) { if (running) setRunning(false); checkpoint(); doc = { parts: [], wires: [], next: 1 }; sel.clear(); EXAMPLES[name](); changed(); fit(); }
+  function example(name) { if (running) setRunning(false); checkpoint(); doc = { parts: [], wires: [], next: 1 }; sel.clear(); EXAMPLES[name](); doc.wires.forEach(function (w) { w.curved = true; }); changed(); fit(); }
   Object.keys(EXAMPLES).forEach(function (n) { var o = document.createElement('option'); o.textContent = n; $('examples').appendChild(o); });
   $('examples').onchange = function () { if (this.value) example(this.value); this.value = ''; };
 
@@ -579,7 +596,7 @@
       world.innerHTML.replace(/<circle class="term"[^>]*>.*?<\/circle>/g, '').replace(/<title>.*?<\/title>/g, '') + '</svg>';
     sel = keep; render(); return out;
   }
-  window.Bench = { svg: svgExport, build: function (fn) { if (running) setRunning(false); doc = { parts: [], wires: [], next: 1 }; sel.clear(); fn(addPart, addWire, COLOURS); changed(); fit(); }, doc: function () { return doc; }, result: function () { return result; }, sel: function () { return Array.from(sel); }, view: function () { return view; },
+  window.Bench = { svg: svgExport, build: function (fn) { if (running) setRunning(false); doc = { parts: [], wires: [], next: 1 }; sel.clear(); fn(addPart, addWire, COLOURS); doc.wires.forEach(function (w) { w.curved = true; }); changed(); fit(); }, doc: function () { return doc; }, result: function () { return result; }, sel: function () { return Array.from(sel); }, view: function () { return view; },
                    example: example, run: setRunning, setView: function (v) { view = v; render(); }, termPos: termPos, fit: fit, undoDepth: function () { return undo.length; },
                    advance: function (sec) { for (var i = 0; i < Math.round(sec / 0.02); i++) advance(0.02); render(); }, state: function () { return st; } };
 })();
