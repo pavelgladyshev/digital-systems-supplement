@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Systems from the Ground Up</title>
+<meta name="description" content="Companion page of the book Digital Systems from the Ground Up: a circuit simulator that runs in the browser, and the tools used in the book.">
+<style>
+  :root {
+    --bg: #fbfaf6; --ink: #1c2530; --muted: #5a6573; --rule: #dcd6c8;
+    --accent: #1f5f9e; --panel: #ffffff; --code-bg: #f1eee6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141a21; --ink: #e9e6de; --muted: #a3acb8; --rule: #323c48;
+            --accent: #7fb4ea; --panel: #1b232c; --code-bg: #222c37; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 18px/1.6 Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 3.5rem 1.25rem 4rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; margin: 0 0 .5rem; letter-spacing: -.01em; }
+  .sub { font-size: 1.25rem; color: var(--muted); margin: 0 0 .4rem; }
+  .author { margin: 0 0 2.2rem; }
+  h2 { font: 600 1.05rem/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em;
+       text-transform: uppercase; color: var(--muted); margin: 2.8rem 0 .8rem;
+       padding-top: 1.4rem; border-top: 1px solid var(--rule); }
+  p { margin: 0 0 1rem; }
+  a { color: var(--accent); text-underline-offset: .15em; }
+  .button { display: inline-block; margin: .4rem 0 0; padding: .7rem 1.2rem; border-radius: .4rem;
+            background: var(--accent); color: var(--bg); text-decoration: none;
+            font: 600 1rem system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .note { color: var(--muted); font-size: .95rem; }
+  ol, ul { padding-left: 1.3rem; margin: 0 0 1rem; }
+  li { margin: .35rem 0; }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .88em; }
+  code { background: var(--code-bg); padding: .08em .35em; border-radius: .25rem; }
+  pre { background: var(--code-bg); padding: .9rem 1rem; border-radius: .4rem; overflow-x: auto; margin: 0 0 1rem; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 0 0 1rem; font-size: .95rem; }
+  th, td { text-align: left; padding: .45rem .6rem .45rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 .85rem system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Digital Systems from the Ground Up</h1>
+  <p class="sub">Building a small computer in Logisim</p>
+  <p class="author">Pavel Gladyshev</p>
+
+  <p>This book explains how a computer works, starting from electricity. It goes from a battery,
+  a switch and an LED to transistors and logic gates, then to arithmetic, memory and state
+  machines, and ends with a small 16-bit computer, R&iacute;omhaire beag, that you can build in
+  Logisim, program in assembly language and in C, and take apart again.</p>
+
+  <p class="note">The book is being written. This page holds the tools that go with it.</p>
+
+  <h2>The circuit simulator</h2>
+  <p>The first chapters use a small circuit simulator that runs in the web browser. You drag
+  batteries, resistors, LEDs, switches, transistors, logic chips and a breadboard onto a
+  workplane, join them with wires and switch the circuit on. Nothing has to be installed, there
+  is no account, and your circuits stay on your own computer.</p>
+  <p><a class="button" href="circuit-bench/">Open the circuit simulator</a></p>
+  <p class="note">It needs a recent browser and works best with a mouse. The Examples menu has
+  ready-made circuits, among them an LED with its resistor, a capacitor charging, a CMOS inverter
+  and a text display driven by switches.</p>
+
+  <h2>The other tools</h2>
+  <ul>
+    <li><a href="https://github.com/pavelgladyshev/logisim-evolution-ucd">Logisim-evolution (UCD version)</a>,
+    the logic simulator used from the chapter on logic gates onwards.</li>
+    <li><a href="https://github.com/pavelgladyshev/riomhaire-beag">R&iacute;omhaire beag</a>, the
+    16-bit computer of the last part of the book: its circuits, assembler, simulator and C compiler.</li>
+  </ul>
+
+  <h2>The companion book</h2>
+  <p><a href="https://pavelgladyshev.github.io/bare-metal-os-supplement/">Operating Systems from the
+  Bare Metal Up</a> continues where this book stops: it builds an operating system on a simulated
+  RISC-V computer.</p>
+
+  <footer>
+    <p>&copy; 2026 Pavel Gladyshev.</p>
+  </footer>
+</main>
+</body>
+</html>
