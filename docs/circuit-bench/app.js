@@ -97,7 +97,7 @@
   }
   function advance(dt) {                    // move the simulation on by dt seconds of real time
     var sd = simDoc(), sw = sweep(), fine = sw.fine, next = result ? result.next : Infinity, guard = 0;
-    if (!isFinite(fine) && (has('capacitor') || has('gen'))) fine = 0.004;
+    if (!isFinite(fine) && (has('capacitor') || has('gen') || has('nmos') || has('pmos'))) fine = 0.004;   // a transistor's gate is a capacitor too
     if (!isFinite(fine) && !isFinite(next)) {            // nothing in the circuit moves by itself
       idle += dt;
       if (!has('lcd') || idle < 0.1) return false;
@@ -727,6 +727,22 @@
       addWire(X(g, 'out'), X(sc, 'ch1'), COLOURS[4], [{ x: 60, y: 50 }, { x: 60, y: 90 }, { x: 190, y: 90 }]);
       addWire(X(c, 'plus'), X(sc, 'ch2'), COLOURS[3], [{ x: 350, y: 40 }, { x: 350, y: 90 }, { x: 250, y: 90 }]);
       addWire(X(g, 'gnd'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 80 }, { x: 310, y: 80 }]);
+    },
+    'A transistor whose gate fills slowly': function () {
+      var s = addPart('supply', 0, 0), g = addPart('gen', 0, 200, { wave: 'square', freq: 1e5, lo: 0, hi: 5 }),
+          rg = addPart('resistor', 180, 200, { ohms: 10000 }), m = addPart('nmos', 300, 100), rd = addPart('resistor', 420, 40, { ohms: 1000 }, 90),
+          sc = addPart('scope', 330, 450, { tdiv: 5e-7, vdiv: 2, level: 1.5, src: '1', edge: 'rise' });
+      addPart('label', 230, -90, { text: 'The gate is a capacitor of about 50 pF. Through 10 kΩ it takes' });
+      addPart('label', 230, -65, { text: 'half a microsecond to fill, and the drain falls only when it passes 1.5 V.' });
+      addWire(X(g, 'gnd'), X(s, 'minus'), COLOURS[1], [{ x: -20, y: 290 }, { x: -100, y: 290 }, { x: -100, y: 40 }]);
+      addWire(X(g, 'out'), X(rg, 'a'), COLOURS[3], [{ x: 100, y: 250 }, { x: 100, y: 200 }]);
+      addWire(X(rg, 'b'), X(m, 'gate'), COLOURS[4], [{ x: 300, y: 200 }]);
+      addWire(X(m, 'source'), X(g, 'gnd'), COLOURS[1], [{ x: 280, y: 270 }, { x: -20, y: 270 }]);
+      addWire(X(m, 'drain'), X(rd, 'b'), COLOURS[2], [{ x: 420, y: 140 }]);
+      addWire(X(rd, 'a'), X(s, 'plus'), COLOURS[0], [{ x: 420, y: -40 }, { x: 60, y: -40 }, { x: 60, y: 40 }]);
+      addWire(X(rg, 'b'), X(sc, 'ch1'), COLOURS[4], [{ x: 220, y: 260 }, { x: 270, y: 260 }]);
+      addWire(X(rd, 'b'), X(sc, 'ch2'), COLOURS[2], [{ x: 450, y: 80 }, { x: 450, y: 260 }, { x: 330, y: 260 }]);
+      addWire(X(m, 'source'), X(sc, 'gnd'), COLOURS[1], [{ x: 280, y: 285 }, { x: 390, y: 285 }]);
     }
   };
   function example(name) { if (running) setRunning(false); checkpoint(); doc = { parts: [], wires: [], next: 1 }; sel.clear(); EXAMPLES[name](); doc.wires.forEach(function (w) { w.curved = true; }); changed(); fit(); }

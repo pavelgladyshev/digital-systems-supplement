@@ -27,7 +27,10 @@
   var BULB = { r: 30, vRated: 3, vMax: 4.5 };
   var R_WATTS = 0.25;
   var BUZZER = { r: 250, vMin: 1.5, vFull: 5, vMax: 15 };      // a buzzer with its own oscillator: it sounds when it has voltage
-  var MOS = { vt: 1.5, k: 0.1, lambda: 0.02, max: 0.5 };       // a small-signal MOSFET: threshold, gain, slope in saturation
+  // A small-signal MOSFET: threshold, gain, slope in saturation, and the capacitance of its gate to
+  // the source and to the drain. Together they make the 50 pF or so of input capacitance of a small
+  // MOSFET such as the 2N7000 or BS170; it is why a gate driven through a resistor switches late.
+  var MOS = { vt: 1.5, k: 0.1, lambda: 0.02, max: 0.5, cgs: 40e-12, cgd: 10e-12 };
   // The oscilloscope. Its screen is 10 divisions across and 8 down; the sweep asks the simulator
   // for 20 samples in every division, and the samples of the last few screens are kept.
   var SCOPE = {
@@ -85,6 +88,10 @@
   })();
 
   var SEGS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'];
+  function mosEls(n, pol) {               // the transistor itself and the two capacitances of its gate
+    return [{ k: 'M', g: n('gate'), d: n('drain'), s: n('source'), p: pol },
+            { k: 'C', a: n('gate'), b: n('source'), c: MOS.cgs }, { k: 'C', a: n('gate'), b: n('drain'), c: MOS.cgd }];
+  }
   function dipModel(n) {                 // n separate on-off switches; switch i joins pins a(i) and b(i)
     var terms = [], i; for (i = 1; i <= n; i++) terms.push('a' + i); for (i = 1; i <= n; i++) terms.push('b' + i);
     return { terms: terms, stamp: function (p, node) { var els = []; for (var i = 1; i <= n; i++) if ((p.props.on || [])[i - 1]) els.push({ k: 'G', a: node('a' + i), b: node('b' + i), g: 1e3 }); return els; } };
@@ -106,8 +113,8 @@
       return rt && rt.pressed && rt.pressed[p.id] ? [{ k: 'G', a: n('a'), b: n('b'), g: 1e3 }] : []; } },
     capacitor: { terms: ['plus', 'minus'], stamp: function (p, n) {
       return [{ k: 'C', a: n('plus'), b: n('minus'), c: Math.max(+p.props.farads || 0, 1e-12) }]; } },
-    nmos: { terms: ['source', 'gate', 'drain'], stamp: function (p, n) { return [{ k: 'M', g: n('gate'), d: n('drain'), s: n('source'), p: 1 }]; } },
-    pmos: { terms: ['source', 'gate', 'drain'], stamp: function (p, n) { return [{ k: 'M', g: n('gate'), d: n('drain'), s: n('source'), p: -1 }]; } },
+    nmos: { terms: ['source', 'gate', 'drain'], stamp: function (p, n) { return mosEls(n, 1); } },
+    pmos: { terms: ['source', 'gate', 'drain'], stamp: function (p, n) { return mosEls(n, -1); } },
     lcd: { terms: LCD_PINS, stamp: function (p, n) {
       var els = [{ k: 'G', a: n('vdd'), b: n('vss'), g: 1 / 5000 },                       // the chip takes about 1 mA
                  { k: 'G', a: n('a'), b: n('_bl'), g: 1 / 100 }, { k: 'D', a: n('_bl'), b: n('k'), is: ledIs('white') },   // backlight
@@ -298,8 +305,12 @@
         if (e.k === 'G') addG(e.a, e.b, e.g);
         else if (e.k === 'I') { b[e.a] -= e.i; b[e.b] += e.i; }
         else if (e.k === 'D') { var d = diodeI(e.is, e.vd), g = d.g + GMIN, ieq = d.i - d.g * e.vd; addG(e.a, e.b, g); b[e.a] -= ieq; b[e.b] += ieq; }
-        else if (e.k === 'C') {           // over a step, C/h beside its remembered voltage; at an instant (h = 0) it holds that voltage
-          var gc = h > 0 ? e.c / h : CAP_HOLD, vp = st.cap[e.part] || 0; addG(e.a, e.b, gc); b[e.a] += gc * vp; b[e.b] -= gc * vp; }
+        else if (e.k === 'C') {
+          // Over a step, C/h beside the voltage it remembers (0 V if it has never been charged). Solved
+          // for an instant (h = 0), it holds that voltage as it would for the first nanosecond: firmly
+          // against a resistor, but not against a switch that shorts it.
+          var vp = st.cap[e.key] || 0, gc = h > 0 ? e.c / h : Math.min(e.c / 1e-9, CAP_HOLD);
+          addG(e.a, e.b, gc); b[e.a] += gc * vp; b[e.b] -= gc * vp; }
         else if (e.k === 'M') {
           var m = mosI(e.p, e.x, e.y), im = m.i - m.gg * e.x - m.gd * e.y; addG(e.d, e.s, GMIN);
           A[e.d][e.g] += m.gg; A[e.d][e.d] += m.gd; A[e.d][e.s] -= m.gg + m.gd; b[e.d] -= im;
@@ -325,7 +336,7 @@
     }
     diodes.forEach(function (d) { st.warm[d.key] = [d.vd]; }); mos.forEach(function (m) { st.warm[m.key] = [m.x, m.y]; });
     }
-    if (h > 0) { els.forEach(function (e) { if (e.k === 'C') st.cap[e.part] = v[e.a] - v[e.b]; }); st.t += h; }
+    if (h > 0) { els.forEach(function (e) { if (e.k === 'C') st.cap[e.key] = v[e.a] - v[e.b]; }); st.t += h; }
     // Now that the voltages are known, each gate looks at its inputs and queues what its output
     // will do one propagation delay later; the scopes write down what they see.
     doc.parts.forEach(function (p) {

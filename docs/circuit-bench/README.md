@@ -12,6 +12,21 @@ Newton's method. Time moves in steps, and over a step of *h* seconds a capacitor
 behaves as a conductance *C*/*h* beside a current source that remembers its voltage (backward
 Euler). `Sim.step(doc, rt, state, h)` does one step and gives back what every part shows.
 
+When the circuit is touched while it runs, it is solved again for that instant without the clock
+moving on. A capacitor then holds its voltage as it would for the first nanosecond: firmly against
+a resistor, but not against a switch that shorts it, which in a real circuit would give a spike of
+current far too short to matter.
+
+## The gate of a transistor
+
+The MOSFETs have capacitance between the gate and the source (40 pF) and between the gate and the
+drain (10 pF), the 50 pF or so of input capacitance of a small MOSFET such as the 2N7000. Driven
+from a switch the gate fills at once, as on a real one; driven through a resistor it fills slowly,
+and the transistor switches only when the gate passes the threshold of 1.5 V. Through 10 kΩ that
+takes a few hundred nanoseconds, and the scope shows the gate stalling near the threshold while the
+drain swings (the Miller effect, which makes turning off slower than turning on). From the 50 Ω of
+the signal generator, a CMOS inverter answers in about 5 ns.
+
 ## The delay of a logic gate
 
 A gate does not answer at once. Each chip carries the typical propagation delay of its Texas
