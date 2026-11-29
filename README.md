@@ -4,6 +4,8 @@ The web page of the book is in `docs/` and is served at
 https://pavelgladyshev.github.io/digital-systems-supplement/
 
 - `docs/index.html`: the page
+- `docs/sample-chapters.pdf`: the sample chapters (Chapters 1 and 19 between the book's covers), built in
+  the book's repository by its `print/sample.sh` and copied here
 - `docs/circuit-bench/`: the circuit simulator of the first chapters (plain JavaScript, no build step);
   open `docs/circuit-bench/index.html` in a browser to use it from a copy of this repository.
   A link that ends in `#example=` and the name of one of its examples, for instance
