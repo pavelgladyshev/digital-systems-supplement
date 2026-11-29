@@ -24,7 +24,7 @@
 
   // ---------- document changes ----------
   function checkpoint() { undo.push(JSON.stringify(doc)); if (undo.length > 200) undo.shift(); redo.length = 0; }
-  function changed() { try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch (e) { } linkCache = null; if (running) simulate(1e-6); render(); }
+  function changed() { try { localStorage.setItem(KEY, JSON.stringify(doc)); } catch (e) { } linkCache = null; if (running) simulate(0); render(); }   // solve again at the same instant: the clock must not jump
   // ---------- a terminal that sits on a breadboard hole is plugged into it; two legs that touch are joined ----------
   var linkCache = null;
   function plugLinks() {
@@ -53,9 +53,64 @@
     return a.join('|');
   }
   function has(type) { return doc.parts.some(function (p) { return p.type === type; }); }
-  function advance(dt) {                    // move the simulation on by dt seconds
-    if (has('capacitor')) { var n = Math.max(1, Math.ceil(dt / 0.004)); var sd = simDoc(); for (var i = 0; i < n; i++) result = Sim.step(sd, rt, st, dt / n); }
-    else { idle += dt; if (!has('lcd') || idle < 0.1) return false; result = Sim.step(simDoc(), rt, st, idle); idle = 0; }
+  // How fast the simulation runs against the clock on the wall, and how small its steps must be.
+  // A scope on a fast timebase asks for slow motion: whatever its screen holds, a hundred
+  // nanoseconds or ten seconds, the sweep crosses it in about SWEEP seconds of real time and the
+  // simulator takes enough steps to draw it. Without a scope the circuit runs at the speed of life.
+  var SWEEP = 1;
+  function sweep() {
+    var rate = 1, fine = Infinity;
+    doc.parts.forEach(function (p) {
+      if (p.type !== 'scope' || +p.props.hold) return;
+      var td = +p.props.tdiv || 1e-6;
+      rate = Math.min(rate, td * Sim.SCOPE.divX / SWEEP);
+      fine = Math.min(fine, td / Sim.SCOPE.perDiv);
+    });
+    return { rate: rate, fine: fine };
+  }
+  function scopeKnob(p, which, dir) {       // the next timebase, or the next number of volts to a division
+    var list = which === 'time' ? Sim.SCOPE.tdiv : Sim.SCOPE.vdiv, key = which === 'time' ? 'tdiv' : 'vdiv';
+    var cur = +p.props[key], i = 0, best = Infinity, k;
+    for (k = 0; k < list.length; k++) if (Math.abs(list[k] - cur) < best) { best = Math.abs(list[k] - cur); i = k; }
+    p.props[key] = list[Math.max(0, Math.min(list.length - 1, i + (which === 'time' ? -dir : dir)))];   // a faster sweep is fewer seconds to the division
+  }
+  function genKnob(p, dir) {                // the next frequency in the series 1, 2, 5, 10 and so on
+    var list = Sim.GEN.freq, cur = +p.props.freq, i = 0, best = Infinity, k;
+    for (k = 0; k < list.length; k++) if (Math.abs(Math.log(list[k] / cur)) < best) { best = Math.abs(Math.log(list[k] / cur)); i = k; }
+    p.props.freq = list[Math.max(0, Math.min(list.length - 1, i + dir))];
+  }
+  // When the supply is switched on the gates come alive one after another (see sim.js), which takes
+  // a few tens of nanoseconds. That is a model of what happens, not something to watch, so it is
+  // over and done with before the clock starts: the circuit is already alive at time zero.
+  function settle() {
+    var sd = simDoc(), guard = 0, t0;
+    result = Sim.step(sd, rt, st, 0);
+    while (isFinite(result.nextChip) && guard++ < 600) result = Sim.step(sd, rt, st, Math.max(result.nextChip - st.t, 0));
+    t0 = st.t;
+    Object.keys(st.chip).forEach(function (id) {
+      var cs = st.chip[id];
+      if (cs.wake) cs.wake = cs.wake.map(function (w) { return w - t0; });
+      if (cs.q) cs.q.forEach(function (q) { q.forEach(function (e) { e.at -= t0; }); });
+    });
+    st.t = 0; st.scope = {};
+    result = Sim.step(sd, rt, st, 0); lastSig = signature();
+  }
+  function advance(dt) {                    // move the simulation on by dt seconds of real time
+    var sd = simDoc(), sw = sweep(), fine = sw.fine, next = result ? result.next : Infinity, guard = 0;
+    if (!isFinite(fine) && (has('capacitor') || has('gen'))) fine = 0.004;
+    if (!isFinite(fine) && !isFinite(next)) {            // nothing in the circuit moves by itself
+      idle += dt;
+      if (!has('lcd') || idle < 0.1) return false;
+      result = Sim.step(sd, rt, st, idle); idle = 0;
+    } else {
+      var target = st.t + dt * sw.rate;
+      while (st.t < target && guard++ < 3000) {
+        var h = Math.min(fine, target - st.t);
+        next = result ? result.next : Infinity;
+        if (next > st.t && next - st.t < h) h = next - st.t;             // stop where a gate changes
+        result = Sim.step(sd, rt, st, h);
+      }
+    }
     var sig = signature(); if (sig === lastSig) return false; lastSig = sig; return true;
   }
   // ---------- the sound of buzzers ----------
@@ -145,7 +200,7 @@
     return d;
   }
   function render() {
-    if (running && !result) simulate(1e-6);
+    if (running && !result) simulate(0);
     var h = '', i;
     var termsOf = function (p) {
       var ts = Parts[p.type].terms, r = Parts[p.type].termR || 6.5, o = '';
@@ -191,6 +246,10 @@
   function status() {
     var st = $('st'), msg, warn = false;
     if (running && result && result.warnings.length) { msg = '⚠ ' + result.warnings.join('  ·  '); warn = true; }
+    else if (running && has('scope')) {
+      var rate = sweep().rate, slow = rate < 1 ? ', slowed down ' + Math.round(1 / rate).toLocaleString('en-GB').replace(/,/g, ' ') + ' times so that the sweep can be watched' : '';
+      msg = 'Time ' + Sim.fmt(result.t, 's') + slow + '. The simulation is running. Click a switch to move it, hold a push button to press it; the buttons under the screen set the timebase, the volts to a division and HOLD.';
+    }
     else if (running) msg = (has('capacitor') ? 'Time ' + result.t.toFixed(1) + ' s. ' : '') + 'The simulation is running. Click a switch to move it, hold a push button to press it, drag a knob to turn it. Stop the simulation to change the circuit.';
     else if (mode && mode.type === 'wire') msg = 'Click on free space to bend the wire, click on a terminal to finish it. Esc cancels.';
     else if (mode && mode.type === 'place') msg = 'Click on the workplane to put the ' + Parts[mode.ptype].name.toLowerCase() + ' down. R turns it, Esc cancels.';
@@ -224,6 +283,24 @@
         h += '<label>Colour</label><select data-f="colour">' + Object.keys(Sim.LED).map(function (c) { return '<option' + (c === p.props.colour ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>';
       } else if (p.type === 'supply') {
         h += '<label>Voltage, V</label><input type="number" data-f="volts" min="0" max="30" step="0.1" value="' + p.props.volts + '">';
+      } else if (p.type === 'scope') {
+        var secs = function (s) { return s >= 1 ? s + ' s' : Sim.fmt(s, 's'); };
+        h += '<label>Timebase, in a division</label><select data-f="tdiv">' + Sim.SCOPE.tdiv.map(function (v) { return '<option value="' + v + '"' + (Math.abs(v - p.props.tdiv) < v / 100 ? ' selected' : '') + '>' + secs(v) + '</option>'; }).join('') + '</select>';
+        h += '<label>Volts in a division</label><select data-f="vdiv">' + Sim.SCOPE.vdiv.map(function (v) { return '<option value="' + v + '"' + (+p.props.vdiv === v ? ' selected' : '') + '>' + v + ' V</option>'; }).join('') + '</select>';
+        h += '<label>The sweep starts when</label><div class="row"><select data-f="src"><option value="1"' + (p.props.src !== '2' ? ' selected' : '') + '>channel 1</option><option value="2"' + (p.props.src === '2' ? ' selected' : '') + '>channel 2</option></select>' +
+             '<select data-f="edge"><option value="rise"' + (p.props.edge !== 'fall' ? ' selected' : '') + '>rises through</option><option value="fall"' + (p.props.edge === 'fall' ? ' selected' : '') + '>falls through</option></select></div>';
+        h += '<label>Trigger level, V</label><input type="number" data-f="level" step="0.1" value="' + (+p.props.level || 0) + '">';
+        h += '<p>The moment of the trigger is put in the middle of the screen, so that what led up to it can be seen as well. The orange mark on the right shows the level.</p>' +
+             '<p>Both channels are measured against the ground clip, and each takes 1 MΩ, as a real scope does. Channel 1 rests on the dotted line below the middle and channel 2 on the one near the bottom.</p>' +
+             '<p>While a scope runs, the simulation slows down enough for the sweep to cross the screen in about a second.</p>';
+      } else if (p.type === 'gen') {
+        h += '<label>Wave</label><select data-f="wave"><option value="square"' + (p.props.wave !== 'sine' && p.props.wave !== 'triangle' ? ' selected' : '') + '>Square</option><option value="sine"' + (p.props.wave === 'sine' ? ' selected' : '') + '>Sine</option><option value="triangle"' + (p.props.wave === 'triangle' ? ' selected' : '') + '>Triangle</option></select>';
+        var fq = +p.props.freq || 1, fu = fq >= 1e6 ? 1e6 : fq >= 1e3 ? 1e3 : 1, fopt = function (v, t) { return '<option value="' + v + '"' + (fu === v ? ' selected' : '') + '>' + t + '</option>'; };
+        h += '<label>Frequency</label><div class="row"><input type="number" data-f="freq" min="0" step="any" value="' + +(fq / fu).toPrecision(6) + '"><select data-f="funit2">' + fopt(1, 'Hz') + fopt(1e3, 'kHz') + fopt(1e6, 'MHz') + '</select></div>';
+        h += '<label>Low level, V</label><input type="number" data-f="lo" step="0.1" value="' + (+p.props.lo || 0) + '">';
+        h += '<label>High level, V</label><input type="number" data-f="hi" step="0.1" value="' + (p.props.hi === undefined ? 5 : +p.props.hi) + '">';
+        if (p.props.wave !== 'sine' && p.props.wave !== 'triangle') h += '<label>High for, per cent of the period</label><input type="number" data-f="duty" min="1" max="99" step="1" value="' + (+p.props.duty || 50) + '">';
+        h += '<p>The output has 50 Ω behind it, as a real generator has, so a few milliamperes pull the level down a little.</p>';
       } else if (p.type === 'meter') {
         h += '<label>Measures</label><select data-f="mode"><option value="V"' + (p.props.mode === 'V' ? ' selected' : '') + '>Voltage</option><option value="A"' + (p.props.mode === 'A' ? ' selected' : '') + '>Current</option><option value="R"' + (p.props.mode === 'R' ? ' selected' : '') + '>Resistance</option></select>';
       } else if (p.type === 'slide') {
@@ -256,6 +333,9 @@
     else if (f === 'potpos') p.props.pos = +e.target.value / 100;
     else if (f === 'volts') p.props.volts = Math.max(0, Math.min(30, +e.target.value || 0));
     else if (f === 'pos') p.props.pos = +e.target.value;
+    else if (f === 'tdiv' || f === 'vdiv' || f === 'level') p.props[f] = +e.target.value;
+    else if (f === 'lo' || f === 'hi' || f === 'duty') p.props[f] = +e.target.value;
+    else if (f === 'freq' || f === 'funit2') p.props.freq = Math.max(0, +$('insp').querySelector('[data-f=freq]').value || 0) * +$('insp').querySelector('[data-f=funit2]').value;
     else if (f === 'rot') p.rot = (((Math.round(+e.target.value) || 0) % 360) + 360) % 360;
     else p.props[f] = e.target.value;
     changed();
@@ -288,6 +368,10 @@
       var act = el.dataset.act.split(':');
       if (p0 && act[0] === 'mode') { checkpoint(); p0.props.mode = act[1]; sel.clear(); sel.add(p0.id); inspKey = null; changed(); return; }
       if (p0 && act[0] === 'sw' && running) { var on = (p0.props.on || []).slice(); on[+act[1]] = on[+act[1]] ? 0 : 1; p0.props.on = on; changed(); return; }   // DIP switches move only while running
+      if (p0 && (act[0] === 'time' || act[0] === 'volts')) { checkpoint(); scopeKnob(p0, act[0], +act[1]); sel.clear(); sel.add(p0.id); inspKey = null; changed(); return; }
+      if (p0 && act[0] === 'hold') { checkpoint(); p0.props.hold = +p0.props.hold ? 0 : 1; sel.clear(); sel.add(p0.id); inspKey = null; changed(); return; }
+      if (p0 && act[0] === 'wave') { checkpoint(); p0.props.wave = act[1]; sel.clear(); sel.add(p0.id); inspKey = null; changed(); return; }
+      if (p0 && act[0] === 'freq') { checkpoint(); genKnob(p0, +act[1]); sel.clear(); sel.add(p0.id); inspKey = null; changed(); return; }
       if (!p0 || act[0] !== 'sw') return;
     }
     if (!running && (el = t.closest('[data-term]'))) { mode = { type: 'wire', from: { part: el.dataset.part, term: el.dataset.term }, bends: [], cur: termPos({ part: el.dataset.part, term: el.dataset.term }) }; sel.clear(); render(); return; }
@@ -395,7 +479,7 @@
     else { wireCurved = !wireCurved; render(); }
   }
   $('curve').onclick = toggleCurved; $('mute').onclick = function () { muted = !muted; render(); };
-  function setRunning(on) { running = on; rt.pressed = {}; mode = null; result = null; linkCache = null; st = Sim.newState(); idle = 0; inspKey = null; render(); }
+  function setRunning(on) { running = on; rt.pressed = {}; mode = null; result = null; linkCache = null; st = Sim.newState(); idle = 0; inspKey = null; if (on) settle(); render(); }
   $('run').onclick = function () { setRunning(!running); };
   $('undo').onclick = doUndo; $('redo').onclick = doRedo; $('rot').onclick = function () { rotateSelection(); }; $('flip').onclick = flipSelection; $('del').onclick = removeSelection; $('fit').onclick = fit;
   $('zin').onclick = function () { var r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
@@ -574,6 +658,75 @@
       addWire(T(s, 'plus'), T(b, 'a'), COLOURS[0], [{ x: 20, y: 70 }, { x: 90, y: 70 }, { x: 90, y: 150 }, { x: 140, y: 150 }]);
       addWire(T(b, 'b'), T(z, 'plus'), COLOURS[5], [{ x: 180, y: 160 }, { x: 310, y: 160 }]);
       addWire(T(z, 'minus'), T(s, 'minus'), COLOURS[1], [{ x: 290, y: 190 }, { x: -20, y: 190 }]);
+    },
+    'The delay of a logic gate': function () {
+      var s = addPart('supply', 0, 0), sw = addPart('slide', 170, -40), u = addPart('chip', 380, -40, { kind: '7404' }),
+          sc = addPart('scope', 230, 330, { tdiv: 1e-8, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
+      addPart('label', 170, -90, { text: 'flip the switch' }); addPart('label', 470, -70, { text: 'output' });
+      addPart('label', 230, -170, { text: 'The inverter answers 9 ns later: one division of the screen.' });
+      addWire(X(s, 'plus'), X(u, 'p14'), COLOURS[0], [{ x: 50, y: 40 }, { x: 50, y: -140 }, { x: 350, y: -140 }]);
+      addWire(X(s, 'minus'), X(u, 'p7'), COLOURS[1], [{ x: -20, y: 140 }, { x: 460, y: 140 }, { x: 460, y: -20 }]);
+      addWire(X(s, 'plus'), X(sw, 't2'), COLOURS[0], [{ x: 90, y: 40 }, { x: 90, y: -80 }, { x: 190, y: -80 }]);
+      addWire(X(s, 'minus'), X(sw, 't1'), COLOURS[1], [{ x: -20, y: 90 }, { x: 120, y: 90 }, { x: 120, y: -10 }]);
+      addWire(X(sw, 'com'), X(u, 'p1'), COLOURS[3], [{ x: 170, y: 20 }, { x: 350, y: 20 }]);
+      addWire(X(u, 'p1'), X(sc, 'ch1'), COLOURS[4], [{ x: 350, y: 60 }, { x: 170, y: 60 }]);
+      addWire(X(u, 'p2'), X(sc, 'ch2'), COLOURS[3], [{ x: 360, y: 100 }, { x: 230, y: 100 }]);
+      addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 170 }, { x: 290, y: 170 }]);
+    },
+    'A glitch in a logic circuit': function () {
+      var s = addPart('supply', 0, 0), sw = addPart('slide', 170, -40, { pos: 1 }), iv = addPart('chip', 380, -40, { kind: '7404' }),
+          og = addPart('chip', 380, 80, { kind: '7432' }), sc = addPart('scope', 230, 430, { tdiv: 1e-8, vdiv: 2, level: 2.5, src: '2', edge: 'fall' });
+      addPart('label', 170, -90, { text: 'A' }); addPart('label', 490, 90, { text: 'Y = A + NOT A' });
+      addPart('label', 230, -170, { text: 'Y should always be 1. Flip the switch down and look at the dip.' });
+      addWire(X(s, 'plus'), X(iv, 'p14'), COLOURS[0], [{ x: 50, y: 40 }, { x: 50, y: -140 }, { x: 350, y: -140 }]);
+      addWire(X(s, 'plus'), X(og, 'p14'), COLOURS[0], [{ x: 70, y: 40 }, { x: 70, y: -120 }, { x: 330, y: -120 }, { x: 330, y: 70 }]);
+      addWire(X(s, 'minus'), X(iv, 'p7'), COLOURS[1], [{ x: -20, y: 140 }, { x: 460, y: 140 }, { x: 460, y: -20 }]);
+      addWire(X(s, 'minus'), X(og, 'p7'), COLOURS[1], [{ x: -20, y: 160 }, { x: 480, y: 160 }, { x: 480, y: 100 }]);
+      addWire(X(s, 'plus'), X(sw, 't2'), COLOURS[0], [{ x: 90, y: 40 }, { x: 90, y: -80 }, { x: 190, y: -80 }]);
+      addWire(X(s, 'minus'), X(sw, 't1'), COLOURS[1], [{ x: -20, y: 90 }, { x: 120, y: 90 }, { x: 120, y: -10 }]);
+      addWire(X(sw, 'com'), X(iv, 'p1'), COLOURS[3], [{ x: 170, y: 20 }, { x: 350, y: 20 }]);
+      addWire(X(sw, 'com'), X(og, 'p1'), COLOURS[3], [{ x: 170, y: 180 }, { x: 350, y: 180 }, { x: 350, y: 120 }]);
+      addWire(X(iv, 'p2'), X(og, 'p2'), COLOURS[2], [{ x: 360, y: 40 }]);
+      addWire(X(og, 'p1'), X(sc, 'ch1'), COLOURS[4], [{ x: 350, y: 220 }, { x: 170, y: 220 }]);
+      addWire(X(og, 'p3'), X(sc, 'ch2'), COLOURS[3], [{ x: 430, y: 100 }, { x: 430, y: 250 }, { x: 230, y: 250 }]);
+      addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 260 }, { x: 290, y: 260 }]);
+    },
+    'A ring of three inverters': function () {
+      var s = addPart('supply', 0, 0), u = addPart('chip', 300, -60, { kind: '7404' }),
+          sc = addPart('scope', 250, 260, { tdiv: 2e-8, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
+      addPart('label', 250, -230, { text: 'Three inverters in a ring, each 9 ns slow.' });
+      addPart('label', 250, -200, { text: 'Nothing switches it on and off: it cannot settle, so it oscillates.' });
+      addWire(X(s, 'plus'), X(u, 'p14'), COLOURS[0], [{ x: 70, y: 40 }, { x: 70, y: -160 }, { x: 270, y: -160 }]);
+      addWire(X(s, 'minus'), X(u, 'p7'), COLOURS[1], [{ x: -20, y: 150 }, { x: 390, y: 150 }, { x: 390, y: -40 }]);
+      addWire(X(u, 'p2'), X(u, 'p3'), COLOURS[2], [{ x: 280, y: 0 }, { x: 290, y: 0 }]);
+      addWire(X(u, 'p4'), X(u, 'p5'), COLOURS[2], [{ x: 300, y: 30 }, { x: 310, y: 30 }]);
+      addWire(X(u, 'p6'), X(u, 'p1'), COLOURS[2], [{ x: 320, y: 60 }, { x: 270, y: 60 }]);
+      addWire(X(u, 'p1'), X(sc, 'ch1'), COLOURS[4], [{ x: 270, y: 90 }, { x: 190, y: 90 }]);
+      addWire(X(u, 'p3'), X(sc, 'ch2'), COLOURS[3], [{ x: 290, y: 110 }]);
+      addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 130 }, { x: 310, y: 130 }]);
+    },
+    'A square wave through an inverter': function () {
+      var s = addPart('supply', 0, 0), g = addPart('gen', 0, 180, { wave: 'square', freq: 2e6, lo: 0, hi: 5 }),
+          u = addPart('chip', 380, -40, { kind: '7404' }), sc = addPart('scope', 700, 100, { tdiv: 1e-8, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
+      addPart('label', 380, -170, { text: 'The output answers every edge 9 ns later.' });
+      addWire(X(s, 'plus'), X(u, 'p14'), COLOURS[0], [{ x: 50, y: 40 }, { x: 50, y: -140 }, { x: 350, y: -140 }]);
+      addWire(X(s, 'minus'), X(u, 'p7'), COLOURS[1], [{ x: -20, y: 140 }, { x: 460, y: 140 }, { x: 460, y: -20 }]);
+      addWire(X(g, 'gnd'), X(s, 'minus'), COLOURS[1], [{ x: -20, y: 280 }, { x: -120, y: 280 }, { x: -120, y: 40 }]);
+      addWire(X(g, 'out'), X(u, 'p1'), COLOURS[3], [{ x: 120, y: 230 }, { x: 120, y: 20 }, { x: 350, y: 20 }]);
+      addWire(X(u, 'p1'), X(sc, 'ch1'), COLOURS[4], [{ x: 350, y: 60 }, { x: 640, y: 60 }]);
+      addWire(X(u, 'p2'), X(sc, 'ch2'), COLOURS[3], [{ x: 360, y: 100 }, { x: 700, y: 100 }]);
+      addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 120 }, { x: 760, y: 120 }]);
+    },
+    'Charging a capacitor, on the scope': function () {
+      var g = addPart('gen', 0, 0, { wave: 'square', freq: 1000, lo: 0, hi: 5 }), r = addPart('resistor', 200, -60, { ohms: 10000 }),
+          c = addPart('capacitor', 320, 0, { farads: 1e-8 }), sc = addPart('scope', 250, 250, { tdiv: 2e-4, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
+      addPart('label', 200, -120, { text: 'The capacitor fills and empties through the resistor: 10 kΩ x 10 nF = 100 µs.' });
+      addWire(X(g, 'out'), X(r, 'a'), COLOURS[0], [{ x: 80, y: 50 }, { x: 80, y: -60 }]);
+      addWire(X(r, 'b'), X(c, 'plus'), COLOURS[4], [{ x: 330, y: -60 }]);
+      addWire(X(c, 'minus'), X(g, 'gnd'), COLOURS[1], [{ x: 310, y: 70 }, { x: -60, y: 70 }, { x: -60, y: 50 }]);
+      addWire(X(g, 'out'), X(sc, 'ch1'), COLOURS[4], [{ x: 60, y: 50 }, { x: 60, y: 90 }, { x: 190, y: 90 }]);
+      addWire(X(c, 'plus'), X(sc, 'ch2'), COLOURS[3], [{ x: 350, y: 40 }, { x: 350, y: 90 }, { x: 250, y: 90 }]);
+      addWire(X(g, 'gnd'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 80 }, { x: 310, y: 80 }]);
     }
   };
   function example(name) { if (running) setRunning(false); checkpoint(); doc = { parts: [], wires: [], next: 1 }; sel.clear(); EXAMPLES[name](); doc.wires.forEach(function (w) { w.curved = true; }); changed(); fit(); }

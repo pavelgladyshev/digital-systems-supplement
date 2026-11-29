@@ -27,21 +27,54 @@
   var R_WATTS = 0.25;
   var BUZZER = { r: 250, vMin: 1.5, vFull: 5, vMax: 15 };      // a buzzer with its own oscillator: it sounds when it has voltage
   var MOS = { vt: 1.5, k: 0.1, lambda: 0.02, max: 0.5 };       // a small-signal MOSFET: threshold, gain, slope in saturation
+  // The oscilloscope. Its screen is 10 divisions across and 8 down; the sweep asks the simulator
+  // for 20 samples in every division, and the samples of the last few screens are kept.
+  var SCOPE = {
+    rin: 1e6, divX: 10, divY: 8, perDiv: 25, keep: 9000,
+    tdiv: [1e-8, 2e-8, 5e-8, 1e-7, 2e-7, 5e-7, 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4,
+           1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 1e-1, 2e-1, 5e-1, 1],
+    vdiv: [0.2, 0.5, 1, 2, 5]
+  };
+  // The signal generator: 50 Ω of output resistance, as a real one has, and a square, sine or
+  // triangular wave that swings between a low and a high level.
+  var GEN = { rout: 50, freq: (function () { var f = [], e, m; for (e = 0; e <= 7; e++) [1, 2, 5].forEach(function (m) { f.push(m * Math.pow(10, e)); }); return f; })() };
+  function genV(p, t) {                     // the voltage the generator wants to put out at time t
+    var f = Math.max(+p.props.freq || 1, 1e-9), lo = +p.props.lo || 0, hi = p.props.hi === undefined ? 5 : +p.props.hi,
+        ph = (t * f) % 1, k;
+    if (ph < 0) ph += 1;
+    if (p.props.wave === 'sine') k = 0.5 - 0.5 * Math.cos(2 * Math.PI * ph);
+    else if (p.props.wave === 'triangle') k = ph < 0.5 ? 2 * ph : 2 - 2 * ph;
+    else k = ph < Math.min(0.99, Math.max(0.01, (+p.props.duty || 50) / 100)) ? 1 : 0;
+    return lo + (hi - lo) * k;
+  }
+  function genNext(doc, st) {               // the next edge of a square wave, which a step must land on
+    var next = Infinity;
+    doc.parts.forEach(function (p) {
+      if (p.type !== 'gen' || (p.props.wave && p.props.wave !== 'square')) return;
+      var T = 1 / Math.max(+p.props.freq || 1, 1e-9), d = Math.min(0.99, Math.max(0.01, (+p.props.duty || 50) / 100)), k = Math.floor(st.t / T);
+      [k * T + d * T, (k + 1) * T, (k + 1) * T + d * T].forEach(function (e) { if (e > st.t + 1e-15 && e < next) next = e; });
+    });
+    return next;
+  }
   var LCD_PINS = ['vss', 'vdd', 'v0', 'rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'a', 'k'];
   var LCD_IN = ['rs', 'rw', 'e', 'd0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7'];
 
   // Logic chips, 14 pins, pin 7 ground and pin 14 the supply. A gate is a list of pins, the output last.
+  // tpd is the propagation delay in seconds: the typical value of the Texas Instruments datasheet at
+  // 4.5 V and 25 °C, with a load of 50 pF. An output changes that long after the input that caused it.
   var Q = [[1, 2, 3], [4, 5, 6], [9, 10, 8], [12, 13, 11]];
   var CHIPS = {
-    '7400': { name: 'NAND gates', gates: Q, f: function (a, b) { return !(a && b); } },
-    '7402': { name: 'NOR gates', gates: [[2, 3, 1], [5, 6, 4], [8, 9, 10], [11, 12, 13]], f: function (a, b) { return !(a || b); } },
-    '7404': { name: 'NOT gates', gates: [[1, 2], [3, 4], [5, 6], [9, 8], [11, 10], [13, 12]], f: function (a) { return !a; } },
-    '7408': { name: 'AND gates', gates: Q, f: function (a, b) { return a && b; } },
-    '7432': { name: 'OR gates', gates: Q, f: function (a, b) { return a || b; } },
-    '7486': { name: 'XOR gates', gates: Q, f: function (a, b) { return a !== b; } }
+    '7400': { name: 'NAND gates', gates: Q, tpd: 9e-9, f: function (a, b) { return !(a && b); } },
+    '7402': { name: 'NOR gates', gates: [[2, 3, 1], [5, 6, 4], [8, 9, 10], [11, 12, 13]], tpd: 9e-9, f: function (a, b) { return !(a || b); } },
+    '7404': { name: 'NOT gates', gates: [[1, 2], [3, 4], [5, 6], [9, 8], [11, 10], [13, 12]], tpd: 9e-9, f: function (a) { return !a; } },
+    '7408': { name: 'AND gates', gates: Q, tpd: 10e-9, f: function (a, b) { return a && b; } },
+    '7432': { name: 'OR gates', gates: Q, tpd: 10e-9, f: function (a, b) { return a || b; } },
+    '7486': { name: 'XOR gates', gates: Q, tpd: 12e-9, f: function (a, b) { return a !== b; } }
   };
   var CHIP_PINS = []; for (var cp = 1; cp <= 14; cp++) CHIP_PINS.push('p' + cp);
-  var CHIP_ROUT = 100;                   // output resistance of a gate
+  // Output resistance of a gate. With the 50 pF of the datasheet it gives a transition time
+  // (10 to 90 per cent) of 2.2 x 75 x 50 pF = 8.3 ns, which is the 8 ns the datasheets state.
+  var CHIP_ROUT = 75;
   // The breadboard: 30 columns of holes a-e and f-j, each column of five joined inside, and four rails.
   var BB_GROUPS = (function () {
     var g = [], c, r;
@@ -102,7 +135,16 @@
       if (m === 'A') return [{ k: 'G', a: n('pos'), b: n('com'), g: 100 }];
       if (m === 'R') return [{ k: 'G', a: n('pos'), b: n('com'), g: 1e-3 },
                              { k: 'I', a: n('com'), b: n('pos'), i: 1e-3 }];
-      return [{ k: 'G', a: n('pos'), b: n('com'), g: 1e-7 }]; } }
+      return [{ k: 'G', a: n('pos'), b: n('com'), g: 1e-7 }]; } },
+    // Oscilloscope: two inputs and a ground clip. Each input is 1 MΩ to the ground clip, as the
+    // input of a real scope is, so that it hardly disturbs the circuit it watches.
+    scope: { terms: ['ch1', 'ch2', 'gnd'], stamp: function (p, n) {
+      return [{ k: 'G', a: n('ch1'), b: n('gnd'), g: 1 / SCOPE.rin }, { k: 'G', a: n('ch2'), b: n('gnd'), g: 1 / SCOPE.rin }]; } },
+    // Signal generator: a voltage that follows the wave, behind 50 Ω of output resistance.
+    gen: { terms: ['out', 'gnd'], source: true, ref: 'gnd', stamp: function (p, n, rt, st) {
+      var v = genV(p, st.tsolve === undefined ? st.t : st.tsolve);
+      return [{ k: 'G', a: n('out'), b: n('gnd'), g: 1 / GEN.rout },
+              { k: 'I', a: n('gnd'), b: n('out'), i: v / GEN.rout }]; } }
   };
   MODELS.dip4 = dipModel(4); MODELS.dip8 = dipModel(8);
   Object.keys(SOURCES).forEach(function (t) {
@@ -154,17 +196,57 @@
     return rev ? { i: -p * i, gg: -gm, gd: gm + gds } : { i: p * i, gg: gm, gd: gds };
   }
 
-  function newState() { return { t: 0, cap: {}, warm: {}, lcd: {}, chip: {} }; }
-  // Works out a chip's outputs from the voltages on its pins; says whether any output changed.
-  function chipEval(p, st, V) {
-    var c = CHIPS[p.props.kind] || CHIPS['7400'], gnd = V('p7'), vcc = V('p14') - gnd, cs = st.chip[p.id] || (st.chip[p.id] = { on: false, out: [], lv: {} });
-    var on = vcc >= 1.5, changed = on !== cs.on; cs.on = on;
-    if (!on) { cs.lv = {}; cs.out = []; return changed; }
+  function newState() { return { t: 0, woke: 0, cap: {}, warm: {}, lcd: {}, chip: {}, scope: {} }; }
+  // Works out what each gate of a chip wants its output to be, and puts the change into a queue to
+  // happen one propagation delay later. What the chip actually drives, cs.out, is set by chipFire
+  // when that time comes. Every change makes the journey: a pulse shorter than the delay comes out
+  // just as short, which is how a glitch travels through a gate.
+  // When the supply comes up the gates do not all come to life at the same instant, and in a
+  // circuit that feeds back on itself, such as a latch or a ring of inverters, which one is first
+  // decides what the circuit settles into. So each gate begins to watch its inputs a little after
+  // the one before it, far enough apart that only one change at a time travels round a loop; after
+  // that first moment every change takes exactly the delay of the datasheet. Without this a latch
+  // whose two gates are perfectly alike would never settle, and a ring would oscillate too fast.
+  var WAKE = 1.5;
+  function chipEval(p, st, V, t) {
+    var c = CHIPS[p.props.kind] || CHIPS['7400'], gnd = V('p7'), vcc = V('p14') - gnd,
+        cs = st.chip[p.id] || (st.chip[p.id] = { on: false, out: [], want: [], q: [], wake: [], lv: {} });
+    var on = vcc >= 1.5;
+    if (on !== cs.on) {                                                  // the supply came or went
+      cs.on = on; cs.lv = {}; cs.out = []; cs.want = []; cs.q = []; cs.wake = [];
+      if (on) c.gates.forEach(function (g, i) { cs.wake[i] = t + (++st.woke) * WAKE * c.tpd; });
+    }
+    if (!on) return;
     c.gates.forEach(function (g, i) {
+      if (t < cs.wake[i]) return;                                        // this gate is not awake yet
       var ins = g.slice(0, -1).map(function (pin) { var u = V('p' + pin) - gnd; if (u > 0.6 * vcc) cs.lv[pin] = 1; else if (u < 0.4 * vcc) cs.lv[pin] = 0; else if (cs.lv[pin] === undefined) cs.lv[pin] = 0; return cs.lv[pin]; });
-      var o = c.f.apply(null, ins) ? 1 : 0; if (cs.out[i] !== o) { cs.out[i] = o; changed = true; }
+      var o = c.f.apply(null, ins) ? 1 : 0;
+      if (cs.want[i] === o) return;
+      cs.want[i] = o;
+      var q = cs.q[i] || (cs.q[i] = []);
+      if (q.length < 64) q.push({ at: t + c.tpd, val: o });
     });
-    return changed;
+  }
+  function chipFire(st, t) {               // carry out the changes whose time has come
+    Object.keys(st.chip).forEach(function (id) {
+      var cs = st.chip[id];
+      (cs.q || []).forEach(function (q, i) { while (q.length && q[0].at <= t + 1e-18) cs.out[i] = q.shift().val; });
+    });
+  }
+  function chipNext(st) {                  // the next moment at which a gate changes or wakes up
+    var next = Infinity;
+    Object.keys(st.chip).forEach(function (id) {
+      var cs = st.chip[id];
+      (cs.q || []).forEach(function (q) { if (q.length && q[0].at < next) next = q[0].at; });
+      if (cs.on) (cs.wake || []).forEach(function (w) { if (w > st.t && w < next) next = w; });
+    });
+    return next;
+  }
+  function scopeSample(p, st, V) {
+    var s = st.scope[p.id] || (st.scope[p.id] = { t: [], a: [], b: [] }), g = V('gnd');
+    s.t.push(st.t); s.a.push(V('ch1') - g); s.b.push(V('ch2') - g);
+    if (s.t.length > SCOPE.keep + 500) { var n = s.t.length - SCOPE.keep; s.t.splice(0, n); s.a.splice(0, n); s.b.splice(0, n); }
+    return s;
   }
   function solve(doc, rt) { return step(doc, rt, newState(), 0); }      // one moment, capacitors left out
 
@@ -185,15 +267,20 @@
     var index = {}, count = 0;
     function node(key) { var r = find(key); if (index[r] === undefined) index[r] = count++; return index[r]; }
     function volt(key) { var i = index[find(key)]; return i === undefined ? 0 : v[i]; }      // a point that no part touches is at 0
-    // 2. elements; the whole of 2 and 3 is repeated while the outputs of logic chips keep changing
+    // 2. elements. A logic chip drives its outputs with the values that its delays have already
+    //    brought about; a step never jumps over the moment at which one of them changes.
+    var ne = Math.min(chipNext(st), genNext(doc, st));
+    if (h > 0 && ne > st.t && ne < st.t + h) h = ne - st.t;
+    chipFire(st, st.t + h);
+    st.tsolve = st.t + h;                  // the step is solved for the moment it ends
     var els, ground, N, v = [], ok, diodes, mos;
-    for (var pass = 0; pass < 30; pass++) {
+    {
     els = []; ground = -1;
     doc.parts.forEach(function (p) {
       var m = MODELS[p.type]; if (!m) return;
       var n = function (t) { return node(p.id + ':' + t); };
       m.terms.forEach(n);
-      if (m.source && ground < 0) ground = n('minus');
+      if (m.source && ground < 0) ground = n(m.ref || 'minus');
       m.stamp(p, n, rt, st).forEach(function (e, j) { e.part = p.id; e.key = p.id + '#' + j; els.push(e); });
     });
     if (ground < 0) ground = 0;
@@ -235,11 +322,14 @@
       if ((!diodes.length && !mos.length) || worst < 1e-7) { ok = true; break; }
     }
     diodes.forEach(function (d) { st.warm[d.key] = [d.vd]; }); mos.forEach(function (m) { st.warm[m.key] = [m.x, m.y]; });
-    var again = false;
-    doc.parts.forEach(function (p) { if (p.type === 'chip' && chipEval(p, st, function (t) { return volt(p.id + ':' + t); })) again = true; });
-    if (!again) break;
     }
     if (h > 0) { els.forEach(function (e) { if (e.k === 'C') st.cap[e.part] = v[e.a] - v[e.b]; }); st.t += h; }
+    // Now that the voltages are known, each gate looks at its inputs and queues what its output
+    // will do one propagation delay later; the scopes write down what they see.
+    doc.parts.forEach(function (p) {
+      if (p.type === 'chip') chipEval(p, st, function (t) { return volt(p.id + ':' + t); }, st.t);
+      else if (p.type === 'scope' && !p.props.hold) scopeSample(p, st, function (t) { return volt(p.id + ':' + t); });
+    });
     // 4. results for each part
     var res = {}, warnings = [];
     if (!ok) warnings.push('The simulator could not settle this circuit');
@@ -283,6 +373,12 @@
           if (Math.abs(u) > BUZZER.vMax) { r.burnt = true; r.sound = 0; warnings.push(name + ': ' + fmt(Math.abs(u), 'V') + ' is too much for the buzzer'); }
           break;
         case 'chip': r = { on: !!(st.chip[p.id] && st.chip[p.id].on), out: st.chip[p.id] ? st.chip[p.id].out.slice() : [] }; break;
+        case 'gen': r = { v: V(p, 'out') - V(p, 'gnd') }; break;
+        case 'scope':
+          var sb = st.scope[p.id], last = sb ? sb.t.length - 1 : -1;
+          r = { buf: sb, now: st.t, v1: last >= 0 ? sb.a[last] : 0, v2: last >= 0 ? sb.b[last] : 0 };
+          r.sig = p.props.hold ? 'hold' + (sb ? sb.t.length : 0) : (sb ? sb.t.length : 0) + ':' + r.v1.toFixed(3) + ':' + r.v2.toFixed(3);
+          break;
         case 'lcd': r = lcdStep(p, st, function (t) { return V(p, t); }); break;
         case 'meter':
           u = V(p, 'pos') - V(p, 'com');
@@ -300,7 +396,8 @@
       }
       res[p.id] = r;
     });
-    return { ok: ok, t: st.t, parts: res, warnings: warnings, voltage: function (partId, term) { return volt(partId + ':' + term); } };
+    var nc = chipNext(st);
+    return { ok: ok, t: st.t, next: Math.min(nc, genNext(doc, st)), nextChip: nc, parts: res, warnings: warnings, voltage: function (partId, term) { return volt(partId + ':' + term); } };
   }
 
   // The HD44780 controller: it takes in RS and the eight data bits when E falls from 1 to 0.
@@ -347,6 +444,50 @@
     else if (db & 0x01) { for (var i = 0; i < 128; i++) s.dd[i] = 0x20; s.ac = 0; s.off = 0; s.inc = 1; s.cgm = false; }   // clear
   }
 
+  // What the oscilloscope shows: the window of time on its screen, the samples in it, the moment
+  // it triggered and the frequency it measures. The sweep starts where the chosen channel last
+  // crossed the trigger level in the chosen direction, and that moment is put in the middle of the
+  // screen; if no crossing is far enough back, the screen simply shows the last samples taken.
+  function scopeView(buf, props) {
+    var span = (+props.tdiv || 1e-6) * SCOPE.divX, lvl = +props.level || 0,
+        src = props.src === '2' ? 'b' : 'a', fall = props.edge === 'fall';
+    var out = { span: span, t0: 0, t1: span, a: [], b: [], trig: null, freq: null, n: 0 };
+    if (!buf || !buf.t.length) return out;
+    var T = buf.t, S = buf[src], end = T[T.length - 1], i, cross = [];
+    for (i = 1; i < T.length; i++) {
+      var p = S[i - 1], q = S[i];
+      if (fall ? (p >= lvl && q < lvl) : (p < lvl && q >= lvl)) cross.push(T[i - 1] + (lvl - p) / ((q - p) || 1) * (T[i] - T[i - 1]));
+    }
+    if (cross.length > 1) { var d = cross[cross.length - 1] - cross[0]; if (d > 0) out.freq = (cross.length - 1) / d; }
+    for (i = cross.length - 1; i >= 0; i--) if (cross[i] + span / 2 <= end) {
+      if (cross[i] - span / 2 >= T[0]) { out.trig = cross[i]; out.t0 = cross[i] - span / 2; }
+      break;
+    }
+    if (out.trig === null) out.t0 = end - span;
+    out.t1 = out.t0 + span;
+    var lo = 0, hi = T.length - 1, mid;                       // the first sample at or after t0
+    while (lo < hi) { mid = (lo + hi) >> 1; if (T[mid] < out.t0) lo = mid + 1; else hi = mid; }
+    var from = Math.max(0, lo - 1), to = T.length - 1;
+    while (to > from && T[to - 1] > out.t1) to--;
+    var n = to - from + 1;
+    out.n = n;
+    if (n <= 1200) {                                          // few enough samples to draw them all
+      for (i = from; i <= to; i++) { out.a.push(T[i], buf.a[i]); out.b.push(T[i], buf.b[i]); }
+    } else {                                                  // too many: keep the lowest and the highest of each column, so that a glitch still shows
+      var cols = 600, k;
+      for (k = 0; k < cols; k++) {
+        var i0 = from + Math.floor(n * k / cols), i1 = from + Math.floor(n * (k + 1) / cols) - 1;
+        if (i1 < i0) continue;
+        ['a', 'b'].forEach(function (ch) {
+          var mn = Infinity, mx = -Infinity, tmn = T[i0], tmx = T[i0], j;
+          for (j = i0; j <= i1; j++) { var y = buf[ch][j]; if (y < mn) { mn = y; tmn = T[j]; } if (y > mx) { mx = y; tmx = T[j]; } }
+          if (tmn <= tmx) out[ch].push(tmn, mn, tmx, mx); else out[ch].push(tmx, mx, tmn, mn);
+        });
+      }
+    }
+    return out;
+  }
+
   function fmt(x, unit) {                 // 3 significant figures with a metric prefix
     if (!isFinite(x)) return '∞ ' + unit;
     var a = Math.abs(x), pre = '', k = 1;
@@ -359,6 +500,6 @@
     return s + ' ' + pre + unit;
   }
 
-  var api = { solve: solve, step: step, newState: newState, fmt: fmt, MODELS: MODELS, LED: LED, SOURCES: SOURCES, BULB: BULB, MOS: MOS, LCD_PINS: LCD_PINS, CHIPS: CHIPS, BB_GROUPS: BB_GROUPS, SEGS: SEGS };
+  var api = { solve: solve, step: step, newState: newState, fmt: fmt, scopeView: scopeView, genV: genV, MODELS: MODELS, LED: LED, SOURCES: SOURCES, BULB: BULB, MOS: MOS, LCD_PINS: LCD_PINS, CHIPS: CHIPS, BB_GROUPS: BB_GROUPS, SEGS: SEGS, SCOPE: SCOPE, GEN: GEN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sim = api;
 })(this);

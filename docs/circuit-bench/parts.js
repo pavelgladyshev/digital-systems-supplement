@@ -317,6 +317,102 @@
       return s;
     }
   };
-  Parts.order = ['coin', 'batt9', 'supply', 'resistor', 'pot', 'capacitor', 'led', 'bulb', 'buzzer', 'button', 'slide', 'nmos', 'pmos', 'dip4', 'dip8', 'meter', 'seg7', 'lcd', 'label', 'breadboard', 'chip:7400', 'chip:7402', 'chip:7404', 'chip:7408', 'chip:7432', 'chip:7486'];
+  // The oscilloscope. Its screen is 10 divisions across and 8 down, 26 units to a division; the
+  // zero of channel 1 is the line 4.5 divisions down and the zero of channel 2 the line at 7.5,
+  // so that two signals of a few volts do not lie on top of one another.
+  var SC = { x0: -130, y0: -112, d: 26, w: 260, h: 208 }, Z1 = SC.y0 + 4.5 * SC.d, Z2 = SC.y0 + 7.5 * SC.d;
+  var CH1 = '#ffd43b', CH2 = '#4dd6e8';
+  function scTime(s) { return s >= 1 ? s + ' s' : root.Sim.fmt(s, 's'); }
+  function trace(view, ch, zero, vdiv, colour) {
+    var a = view[ch], d = '', i, x, y, top = SC.y0 - 4, bot = SC.y0 + SC.h + 4, span = view.t1 - view.t0 || 1;
+    for (i = 0; i < a.length; i += 2) {
+      x = SC.x0 + (a[i] - view.t0) / span * SC.w;
+      y = zero - a[i + 1] / vdiv * SC.d;
+      if (y < top) y = top; else if (y > bot) y = bot;                  // a trace that runs off the screen is clipped, as on a real scope
+      d += (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+    }
+    return d ? '<path d="' + d + '" fill="none" stroke="' + colour + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' : '';
+  }
+  Parts.scope = {
+    name: 'Oscilloscope', prefix: 'SC', box: [-160, -150, 160, 142], defaults: { tdiv: 1e-6, vdiv: 2, level: 2.5, src: '1', edge: 'rise', hold: 0 },
+    terms: { ch1: { x: -60, y: -150, label: 'Channel 1, the yellow trace' }, ch2: { x: 0, y: -150, label: 'Channel 2, the blue trace' }, gnd: { x: 60, y: -150, label: 'The ground clip: both channels are measured against it' } },
+    draw: function (p, r, run) {
+      var tdiv = +p.props.tdiv || 1e-6, vdiv = +p.props.vdiv || 2, hold = !!(+p.props.hold), i, s = '';
+      var mono = ' font-family="ui-monospace,Menlo,Consolas,monospace"', read = function (x, y, c, t, a) {
+        return '<text x="' + x + '" y="' + y + '"' + (a ? ' text-anchor="' + a + '"' : '') + ' font-size="10"' + mono + ' fill="' + c + '">' + t + '</text>'; };
+      s += line(-60, -150, -60, -140, CH1, 4) + line(0, -150, 0, -140, CH2, 4) + line(60, -150, 60, -140, '#222', 4);
+      s += '<rect x="-160" y="-144" width="320" height="286" rx="8" fill="#d9dde3" stroke="#8d939b"/>';
+      s += '<rect x="-146" y="-136" width="292" height="252" rx="5" fill="#1b2026"/>';
+      s += '<text x="-60" y="-127" text-anchor="middle" font-size="8" fill="' + CH1 + '">1</text><text x="0" y="-127" text-anchor="middle" font-size="8" fill="' + CH2 + '">2</text><text x="60" y="-127" text-anchor="middle" font-size="8" fill="#aeb4bd">⏚</text>';
+      s += '<rect x="' + SC.x0 + '" y="' + SC.y0 + '" width="' + SC.w + '" height="' + SC.h + '" fill="#0b1410"/>';
+      var grid = '';
+      for (i = 1; i < 10; i++) grid += 'M' + (SC.x0 + i * SC.d) + ',' + SC.y0 + 'v' + SC.h;
+      for (i = 1; i < 8; i++) grid += 'M' + SC.x0 + ',' + (SC.y0 + i * SC.d) + 'h' + SC.w;
+      s += '<path d="' + grid + '" stroke="#2e4a3c" stroke-width="0.6" fill="none"/>';
+      s += '<path d="M' + SC.x0 + ',' + Z1 + 'h' + SC.w + 'M' + SC.x0 + ',' + Z2 + 'h' + SC.w + '" stroke="#3f6a55" stroke-width="0.9" stroke-dasharray="3 3"/>';
+      s += '<text x="' + (SC.x0 + 3) + '" y="' + (Z1 - 3) + '" font-size="8" fill="' + CH1 + '">1</text><text x="' + (SC.x0 + 3) + '" y="' + (Z2 - 3) + '" font-size="8" fill="' + CH2 + '">2</text>';
+      var view = run && r && r.buf ? root.Sim.scopeView(r.buf, p.props) : null;
+      if (view) {
+        s += '<clipPath id="scopeclip' + (p.id || 'g') + '"><rect x="' + SC.x0 + '" y="' + SC.y0 + '" width="' + SC.w + '" height="' + SC.h + '"/></clipPath>';
+        s += '<g clip-path="url(#scopeclip' + (p.id || 'g') + ')">';
+        if (view.trig !== null) s += '<path d="M0,' + SC.y0 + 'v' + SC.h + '" stroke="#5d7f6d" stroke-width="0.8" stroke-dasharray="2 4"/>';
+        s += trace(view, 'b', Z2, vdiv, CH2) + trace(view, 'a', Z1, vdiv, CH1);
+        s += '</g>';
+        var ly = (p.props.src === '2' ? Z2 : Z1) - (+p.props.level || 0) / vdiv * SC.d;
+        ly = Math.max(SC.y0 + 2, Math.min(SC.y0 + SC.h - 2, ly));
+        s += '<path d="M' + (SC.x0 + SC.w) + ',' + ly + 'l7,-4v8z" fill="#ff8c42"/>';     // the level at which the sweep is triggered
+      }
+      s += read(SC.x0, -118, '#9fb3a8', scTime(tdiv) + '/div');
+      s += read(SC.x0 + 78, -118, '#9fb3a8', vdiv + ' V/div');
+      if (run && r) {
+        s += read(SC.x0 + 150, -118, CH1, '1: ' + r.v1.toFixed(2) + ' V') + read(SC.x0 + 212, -118, CH2, '2: ' + r.v2.toFixed(2) + ' V');
+        if (view && view.freq) s += read(SC.x0 + SC.w - 3, SC.y0 + 12, '#7fa38f', root.Sim.fmt(view.freq, 'Hz'), 'end');
+        if (view && view.trig === null) s += read(SC.x0 + 4, SC.y0 + 12, '#7fa38f', 'no trigger');
+        if (hold) s += read(SC.x0 + 4, SC.y0 + SC.h - 5, '#ffd43b', 'held');
+      }
+      [['time:-1', -128, 'Slower sweep', '◂'], ['time:1', -106, 'Faster sweep', '▸'],
+       ['volts:-1', -50, 'Fewer volts to a division', '◂'], ['volts:1', -28, 'More volts to a division', '▸']].forEach(function (b) {
+        s += '<g data-act="' + b[0] + '" class="act"><title>' + b[2] + '</title><rect x="' + b[1] + '" y="104" width="20" height="17" rx="3" fill="#868e96" stroke="#111"/>' +
+             '<text x="' + (b[1] + 10) + '" y="117" text-anchor="middle" font-size="11" font-weight="700" fill="#111">' + b[3] + '</text></g>';
+      });
+      s += '<text x="-107" y="134" text-anchor="middle" font-size="8" fill="#495057">TIME</text><text x="-29" y="134" text-anchor="middle" font-size="8" fill="#495057">VOLTS</text>';
+      s += '<g data-act="hold" class="act"><title>' + (hold ? 'Take new pictures again' : 'Freeze the picture on the screen') + '</title><rect x="20" y="104" width="52" height="17" rx="3" fill="' + (hold ? '#ffd43b' : '#868e96') + '" stroke="#111"/>' +
+           '<text x="46" y="117" text-anchor="middle" font-size="9" font-weight="700" fill="#111">' + (hold ? 'HOLD' : 'RUN') + '</text></g>';
+      return s;
+    }
+  };
+  // The signal generator. Its face has the frequency, three waves to choose from and two buttons
+  // that step the frequency through 1, 2, 5, 10 and so on.
+  function waveGlyph(kind, c, w) {
+    var d = kind === 'sine' ? 'M-7,3 C-5,-5 -2,-5 0,0 C2,5 5,5 7,-3'
+          : kind === 'triangle' ? 'M-7,3 L-3.5,-3 L0,3 L3.5,-3 L7,3'
+          : 'M-7,3 V-3 H0 V3 H7 V-3';
+    return '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="' + (w || 1.6) + '" stroke-linejoin="round" stroke-linecap="round"/>';
+  }
+  Parts.gen = {
+    name: 'Signal generator', prefix: 'G', box: [-70, -50, 70, 50], defaults: { wave: 'square', freq: 1000, lo: 0, hi: 5, duty: 50 },
+    terms: { gnd: { x: -20, y: 50, label: 'The ground terminal (−)' }, out: { x: 20, y: 50, label: 'The output (+), behind 50 Ω' } },
+    draw: function (p) {
+      var wave = p.props.wave || 'square', s = '';
+      s += line(-20, 34, -20, 50, '#222', 4) + line(20, 34, 20, 50, '#c62828', 4);
+      s += '<rect x="-70" y="-50" width="140" height="84" rx="5" fill="#e9ecef" stroke="#868e96"/>';
+      s += '<rect x="-62" y="-44" width="124" height="24" rx="2" fill="#16241b"/>';
+      s += '<g transform="translate(-48,-32)">' + waveGlyph(wave, '#69f08c') + '</g>';
+      s += '<text x="58" y="-26" text-anchor="end" font-size="14" font-family="ui-monospace,Menlo,Consolas,monospace" fill="#69f08c">' + root.Sim.fmt(+p.props.freq || 0, 'Hz') + '</text>';
+      ['square', 'sine', 'triangle'].forEach(function (k, i) {
+        var x = -62 + 20 * i, on = k === wave;
+        s += '<g data-act="wave:' + k + '" class="act"><title>A ' + k + ' wave</title><rect x="' + x + '" y="-12" width="18" height="18" rx="3" fill="' + (on ? '#ffd43b' : '#adb5bd') + '" stroke="#111"/>' +
+             '<g transform="translate(' + (x + 9) + ',-3) scale(0.85)">' + waveGlyph(k, '#111', 1.8) + '</g></g>';
+      });
+      [['freq:-1', 10, 'Lower frequency', '◂'], ['freq:1', 34, 'Higher frequency', '▸']].forEach(function (b) {
+        s += '<g data-act="' + b[0] + '" class="act"><title>' + b[2] + '</title><rect x="' + b[1] + '" y="-12" width="20" height="18" rx="3" fill="#adb5bd" stroke="#111"/>' +
+             '<text x="' + (b[1] + 10) + '" y="2" text-anchor="middle" font-size="11" font-weight="700" fill="#111">' + b[3] + '</text></g>';
+      });
+      s += '<text x="-20" y="28" text-anchor="middle" font-size="8" fill="#495057">⏚</text><text x="20" y="28" text-anchor="middle" font-size="8" fill="#495057">OUT</text>';
+      s += '<text x="-44" y="22" text-anchor="middle" font-size="7" fill="#868e96">' + (+p.props.lo || 0) + ' to ' + (p.props.hi === undefined ? 5 : +p.props.hi) + ' V</text>';
+      return s;
+    }
+  };
+  Parts.order = ['coin', 'batt9', 'supply', 'gen', 'resistor', 'pot', 'capacitor', 'led', 'bulb', 'buzzer', 'button', 'slide', 'nmos', 'pmos', 'dip4', 'dip8', 'meter', 'scope', 'seg7', 'lcd', 'label', 'breadboard', 'chip:7400', 'chip:7402', 'chip:7404', 'chip:7408', 'chip:7432', 'chip:7486'];
   if (typeof module !== 'undefined' && module.exports) module.exports = Parts; else root.Parts = Parts;
 })(this);
