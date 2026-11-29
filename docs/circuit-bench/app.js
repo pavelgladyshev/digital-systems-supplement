@@ -732,13 +732,13 @@
       addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 130 }, { x: 310, y: 130 }]);
     },
     'A square wave through an inverter': function () {
-      var s = addPart('supply', 0, 0), g = addPart('gen', 0, 180, { wave: 'square', freq: 2e6, lo: 0, hi: 5 }),
-          u = addPart('chip', 380, -40, { kind: '7404' }), sc = addPart('scope', 700, 100, { tdiv: 1e-8, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
+      var s = addPart('supply', 0, 0), g = addPart('gen', 0, 260, { wave: 'square', freq: 2e6, lo: 0, hi: 5 }),
+          u = addPart('chip', 380, -40, { kind: '7404' }), sc = addPart('scope', 700, 330, { tdiv: 1e-8, vdiv: 2, level: 2.5, src: '1', edge: 'rise' });
       addPart('label', 380, -170, { text: 'The output answers every edge 9 ns later.' });
       addWire(X(s, 'plus'), X(u, 'p14'), COLOURS[0], [{ x: 50, y: 40 }, { x: 50, y: -140 }, { x: 350, y: -140 }]);
       addWire(X(s, 'minus'), X(u, 'p7'), COLOURS[1], [{ x: -20, y: 140 }, { x: 460, y: 140 }, { x: 460, y: -20 }]);
-      addWire(X(g, 'gnd'), X(s, 'minus'), COLOURS[1], [{ x: -20, y: 280 }, { x: -120, y: 280 }, { x: -120, y: 40 }]);
-      addWire(X(g, 'out'), X(u, 'p1'), COLOURS[3], [{ x: 120, y: 230 }, { x: 120, y: 20 }, { x: 350, y: 20 }]);
+      addWire(X(g, 'gnd'), X(s, 'minus'), COLOURS[1], [{ x: -20, y: 360 }, { x: -120, y: 360 }, { x: -120, y: 40 }]);
+      addWire(X(g, 'out'), X(u, 'p1'), COLOURS[3], [{ x: 120, y: 310 }, { x: 120, y: 20 }, { x: 350, y: 20 }]);
       addWire(X(u, 'p1'), X(sc, 'ch1'), COLOURS[4], [{ x: 350, y: 60 }, { x: 640, y: 60 }]);
       addWire(X(u, 'p2'), X(sc, 'ch2'), COLOURS[3], [{ x: 360, y: 100 }, { x: 700, y: 100 }]);
       addWire(X(s, 'minus'), X(sc, 'gnd'), COLOURS[1], [{ x: -20, y: 120 }, { x: 760, y: 120 }]);
