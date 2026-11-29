@@ -136,9 +136,20 @@
       audio.gain.gain.setTargetAtTime(0.05 * vol, audio.ctx.currentTime, 0.01);
     } catch (e) { }
   }
+  // A frame costs the simulation, the rebuilding of the drawing, and the browser's painting of it,
+  // and in some browsers (Safari) the painting is much the largest part. So the loop measures the
+  // whole of it, up to the first moment the browser is free again, and when a frame took longer
+  // than a frame should, it waits as long again before the next one: at least half of the time
+  // is then left for the browser to notice the mouse and the keyboard.
   function tick(now) {
-    if (running) { var dt = Math.min(0.05, Math.max(0, (now - lastTick) / 1000)); if (dt > 0 && advance(dt)) render(); }
-    lastTick = now; requestAnimationFrame(tick);
+    var t0 = clock(), drew = false;
+    if (running) { var dt = Math.min(0.05, Math.max(0, (now - lastTick) / 1000)); if (dt > 0 && advance(dt)) { render(); drew = true; } }
+    lastTick = now;
+    if (!drew) { requestAnimationFrame(tick); return; }
+    setTimeout(function () {                                       // runs once the drawing has been painted
+      var busy = clock() - t0;
+      if (busy > 20) setTimeout(function () { requestAnimationFrame(tick); }, Math.min(250, busy)); else requestAnimationFrame(tick);
+    }, 0);
   }
   requestAnimationFrame(tick);
   function restore(json) { doc = JSON.parse(json); sel.clear(); mode = null; inspKey = null; changed(); }
@@ -492,7 +503,10 @@
   }
   $('curve').onclick = toggleCurved; $('mute').onclick = function () { muted = !muted; render(); };
   function setRunning(on) { running = on; rt.pressed = {}; mode = null; result = null; linkCache = null; st = Sim.newState(); idle = 0; keepUp = 1; inspKey = null; if (on) settle(); render(); }
-  $('run').onclick = function () { setRunning(!running); };
+  // Start and Stop answer the press of the button, not its release, so that a busy page has only
+  // one event to notice; a click with no press before it is the keyboard (Space or Enter).
+  $('run').onpointerdown = function (e) { if (e.button) return; e.preventDefault(); setRunning(!running); };
+  $('run').onclick = function (e) { if (e.detail === 0) setRunning(!running); };
   $('undo').onclick = doUndo; $('redo').onclick = doRedo; $('rot').onclick = function () { rotateSelection(); }; $('flip').onclick = flipSelection; $('del').onclick = removeSelection; $('fit').onclick = fit;
   $('zin').onclick = function () { var r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
   $('zout').onclick = function () { var r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8); };
