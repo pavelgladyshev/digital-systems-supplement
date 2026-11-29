@@ -57,7 +57,12 @@
   // A scope on a fast timebase asks for slow motion: whatever its screen holds, a hundred
   // nanoseconds or ten seconds, the sweep crosses it in about SWEEP seconds of real time and the
   // simulator takes enough steps to draw it. Without a scope the circuit runs at the speed of life.
-  var SWEEP = 1;
+  var SWEEP = 1, BUDGET = 12, keepUp = 1;
+  function times(x) {                       // 2 significant figures, with a space between thousands
+    var p = Math.pow(10, Math.max(0, Math.floor(Math.log10(x)) - 1));
+    return (Math.round(x / p) * p).toLocaleString('en-GB').replace(/,/g, ' ');
+  }
+  function clock() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
   function sweep() {
     var rate = 1, fine = Infinity;
     doc.parts.forEach(function (p) {
@@ -103,13 +108,19 @@
       if (!has('lcd') || idle < 0.1) return false;
       result = Sim.step(sd, rt, st, idle); idle = 0;
     } else {
-      var target = st.t + dt * sw.rate;
+      // A frame may spend only BUDGET milliseconds on the circuit, so that the browser always has
+      // time left to draw and to notice a click on Stop. A circuit with more steps than that runs
+      // slower than asked, and the status line says so.
+      var target = st.t + dt * sw.rate, t0 = st.t, until = clock() + BUDGET;
       while (st.t < target && guard++ < 3000) {
         var h = Math.min(fine, target - st.t);
         next = result ? result.next : Infinity;
         if (next > st.t && next - st.t < h) h = next - st.t;             // stop where a gate changes
         result = Sim.step(sd, rt, st, h);
+        if ((guard & 7) === 0 && clock() > until) break;
       }
+      var got = (st.t - t0) / (target - t0);
+      keepUp = keepUp * 0.9 + 0.1 * (got < 1 ? got : 1);                  // how much of the asked-for speed it reaches
     }
     var sig = signature(); if (sig === lastSig) return false; lastSig = sig; return true;
   }
@@ -247,10 +258,11 @@
     var st = $('st'), msg, warn = false;
     if (running && result && result.warnings.length) { msg = '⚠ ' + result.warnings.join('  ·  '); warn = true; }
     else if (running && has('scope')) {
-      var rate = sweep().rate, slow = rate < 1 ? ', slowed down ' + Math.round(1 / rate).toLocaleString('en-GB').replace(/,/g, ' ') + ' times so that the sweep can be watched' : '';
+      var rate = sweep().rate, slow = rate < 1 ? ', slowed down ' + times(1 / rate) + ' times so that the sweep can be watched' : '';
+      if (keepUp < 0.8) slow += (rate < 1 ? ', and ' + times(1 / keepUp) + ' times more' : ', slowed down ' + times(1 / keepUp) + ' times') + ' because this computer cannot keep up';
       msg = 'Time ' + Sim.fmt(result.t, 's') + slow + '. The simulation is running. Click a switch to move it, hold a push button to press it; the buttons under the screen set the timebase, the volts to a division and HOLD.';
     }
-    else if (running) msg = (has('capacitor') ? 'Time ' + result.t.toFixed(1) + ' s. ' : '') + 'The simulation is running. Click a switch to move it, hold a push button to press it, drag a knob to turn it. Stop the simulation to change the circuit.';
+    else if (running) msg = (has('capacitor') ? 'Time ' + result.t.toFixed(1) + ' s. ' : '') + (keepUp < 0.8 ? 'Slowed down ' + times(1 / keepUp) + ' times because this computer cannot keep up. ' : '') + 'The simulation is running. Click a switch to move it, hold a push button to press it, drag a knob to turn it. Stop the simulation to change the circuit.';
     else if (mode && mode.type === 'wire') msg = 'Click on free space to bend the wire, click on a terminal to finish it. Esc cancels.';
     else if (mode && mode.type === 'place') msg = 'Click on the workplane to put the ' + Parts[mode.ptype].name.toLowerCase() + ' down. R turns it, Esc cancels.';
     else msg = 'Drag a part from the left. Click a terminal to start a wire. Scroll or use the arrow keys to move the view; Ctrl + scroll zooms.';
@@ -479,7 +491,7 @@
     else { wireCurved = !wireCurved; render(); }
   }
   $('curve').onclick = toggleCurved; $('mute').onclick = function () { muted = !muted; render(); };
-  function setRunning(on) { running = on; rt.pressed = {}; mode = null; result = null; linkCache = null; st = Sim.newState(); idle = 0; inspKey = null; if (on) settle(); render(); }
+  function setRunning(on) { running = on; rt.pressed = {}; mode = null; result = null; linkCache = null; st = Sim.newState(); idle = 0; keepUp = 1; inspKey = null; if (on) settle(); render(); }
   $('run').onclick = function () { setRunning(!running); };
   $('undo').onclick = doUndo; $('redo').onclick = doRedo; $('rot').onclick = function () { rotateSelection(); }; $('flip').onclick = flipSelection; $('del').onclick = removeSelection; $('fit').onclick = fit;
   $('zin').onclick = function () { var r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
