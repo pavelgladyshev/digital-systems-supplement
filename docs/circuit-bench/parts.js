@@ -284,10 +284,10 @@
       for (i = 0; i < 5; i++) s += '<circle cx="' + (-20 + 10 * i) + '" cy="-30" r="2" fill="#9aa0a8"/><circle cx="' + (-20 + 10 * i) + '" cy="30" r="2" fill="#9aa0a8"/>';
       s += '<g transform="translate(-3,0) skewX(-6)">';
       Object.keys(SEG_SHAPE).forEach(function (n) {
-        var b = seg[n] || 0; s += '<polygon points="' + SEG_SHAPE[n] + '" fill="' + (b > 0.02 ? 'rgb(' + Math.round(140 + 115 * b) + ',' + Math.round(60 + 70 * b) + ',' + Math.round(55 + 60 * b) + ')' : '#3d4148') + '"/>';
-        if (b > 0.02) glow += '<polygon points="' + SEG_SHAPE[n] + '" fill="#ff7a6b" opacity="' + (0.7 * b).toFixed(2) + '"/>';
+        var b = seg[n] || 0; s += '<polygon points="' + SEG_SHAPE[n] + '" fill="' + (b > 0.02 ? 'rgb(' + Math.round(110 + 145 * b) + ',' + Math.round(20 + 40 * b) + ',' + Math.round(20 + 30 * b) + ')' : '#3d4148') + '"/>';
+        if (b > 0.02) glow += '<polygon points="' + SEG_SHAPE[n] + '" fill="#ff3b30" opacity="' + (0.7 * b).toFixed(2) + '"/>';
       });
-      s += '</g><circle cx="20" cy="23" r="2.6" fill="' + ((seg.dp || 0) > 0.02 ? 'rgb(' + Math.round(140 + 115 * seg.dp) + ',' + Math.round(60 + 70 * seg.dp) + ',' + Math.round(55 + 60 * seg.dp) + ')' : '#3d4148') + '"/>';
+      s += '</g><circle cx="20" cy="23" r="2.6" fill="' + ((seg.dp || 0) > 0.02 ? 'rgb(' + Math.round(110 + 145 * seg.dp) + ',50,45)' : '#3d4148') + '"/>';
       if (glow) s += '<g transform="translate(-3,0) skewX(-6)" filter="url(#blur)" pointer-events="none">' + glow + '</g>';
       if (r && r.burnt) s += burst(0, -44, 'Too much current: put a resistor in series with every segment');
       return s;
