@@ -7,6 +7,7 @@
 (function (root) {
   'use strict';
   var GMIN = 1e-9;                       // tiny conductance from every node to ground
+  var CAP_HOLD = 1e5;                    // how firmly a capacitor holds its voltage when the circuit is solved for an instant
 
   var LED = {                            // forward voltage at 15 mA, emission coefficient x thermal voltage
     red:    { vf: 2.0, css: '#e3262d' },
@@ -297,7 +298,8 @@
         if (e.k === 'G') addG(e.a, e.b, e.g);
         else if (e.k === 'I') { b[e.a] -= e.i; b[e.b] += e.i; }
         else if (e.k === 'D') { var d = diodeI(e.is, e.vd), g = d.g + GMIN, ieq = d.i - d.g * e.vd; addG(e.a, e.b, g); b[e.a] -= ieq; b[e.b] += ieq; }
-        else if (e.k === 'C') { if (h > 0) { var gc = e.c / h, vp = st.cap[e.part] || 0; addG(e.a, e.b, gc); b[e.a] += gc * vp; b[e.b] -= gc * vp; } }
+        else if (e.k === 'C') {           // over a step, C/h beside its remembered voltage; at an instant (h = 0) it holds that voltage
+          var gc = h > 0 ? e.c / h : CAP_HOLD, vp = st.cap[e.part] || 0; addG(e.a, e.b, gc); b[e.a] += gc * vp; b[e.b] -= gc * vp; }
         else if (e.k === 'M') {
           var m = mosI(e.p, e.x, e.y), im = m.i - m.gg * e.x - m.gd * e.y; addG(e.d, e.s, GMIN);
           A[e.d][e.g] += m.gg; A[e.d][e.d] += m.gd; A[e.d][e.s] -= m.gg + m.gd; b[e.d] -= im;
