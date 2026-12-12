@@ -70,7 +70,7 @@
   the circuits that open in the circuit simulator in your browser, the Logisim files, and the
   computer of the last part.</p>
   <p class="note">The book is being written. The chapter and figure numbers are those of the draft
-  of 29 November 2026.</p>
+  of 12 December 2026.</p>
 
   <h2>Chapters 1 to 5: in the circuit simulator</h2>
   <p>These circuits are built into the <a href="../circuit-bench/">circuit simulator</a>, in its
@@ -91,13 +91,13 @@
       <tr><td>5</td><td><a href="../circuit-bench/#example=A%20NAND%20gate%20chip%20on%20a%20breadboard">A NAND gate chip on a breadboard</a></td><td>A 7400 chip on a breadboard with two switches and an LED, wired as the chapter wires its inverter chip.</td></tr>
     </table>
   </div>
-  <p class="note">The Examples menu has two more circuits, which the book does not use: <em>A seven-segment display with a DIP switch</em> and <em>A potentiometer and a buzzer</em>.</p>
+  <p class="note">The Examples menu has eight more circuits, which the book does not use: <em>A seven-segment display with a DIP switch</em>, <em>A potentiometer and a buzzer</em>, <em>The delay of a logic gate</em>, <em>A glitch in a logic circuit</em>, <em>A ring of three inverters</em>, <em>A square wave through an inverter</em>, <em>Charging a capacitor, on the scope</em> and <em>A transistor whose gate fills slowly</em>.</p>
 
   <h2>Chapters 5 to 16 and Appendices A and B: Logisim files</h2>
   <p>Open these with <a href="https://github.com/pavelgladyshev/logisim-evolution-ucd">Logisim-evolution-ucd</a>, the simulator that the book
   uses from the chapter on logic gates onwards. Every file is complete in itself.</p>
-  <p><a class="button" href="digital-systems-circuits.zip" download>Download all 25 files</a></p>
-  <p class="note">One ZIP archive, 66 kB, with this list as a text file.</p>
+  <p><a class="button" href="digital-systems-circuits.zip" download>Download all 27 files</a></p>
+  <p class="note">One ZIP archive, 69 kB, with this list as a text file.</p>
   <div class="scroll">
     <table class="files">
       <tr><th>Chapter</th><th>File</th><th>What it is</th></tr>
@@ -110,7 +110,7 @@
       <tr><td><span class="w">Chapter </span>9</td><td><a href="decoder.circ" download><code>decoder.circ</code></a></td><td>A 3-to-8 decoder as a tree of AND gates, with Logisim’s own Decoder beside it.</td></tr>
       <tr><td><span class="w">Chapter </span>9</td><td><a href="demultiplexer.circ" download><code>demultiplexer.circ</code></a></td><td>An 8-output demultiplexer as a tree, with Logisim’s own Demultiplexer beside it.</td></tr>
       <tr><td><span class="w">Chapter </span>9</td><td><a href="multiplexer.circ" download><code>multiplexer.circ</code></a></td><td>An 8-input multiplexer made of seven 2-to-1 multiplexers, with Logisim’s own Multiplexer beside it.</td></tr>
-      <tr><td><span class="w">Chapter </span>9</td><td><a href="simple_alu.circ" download><code>simple_<wbr>alu.circ</code></a></td><td>A 4-bit ALU: an adder, a subtractor, a multiplier and a divider work side by side, and a multiplexer chooses one result.</td></tr>
+      <tr><td><span class="w">Chapters </span>9, 14</td><td><a href="simple_alu.circ" download><code>simple_<wbr>alu.circ</code></a></td><td>A 4-bit ALU: an adder, a subtractor, a multiplier and a divider work side by side, and a multiplexer chooses one result.</td></tr>
       <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom.circ" download><code>nor_<wbr>rom.circ</code></a></td><td>A NOR ROM of eight 8-bit words made of transistors, with nothing programmed: every word is 00.</td></tr>
       <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom_example.circ" download><code>nor_<wbr>rom_<wbr>example.circ</code></a></td><td>The same ROM with data programmed into it, to compare with your own.</td></tr>
       <tr><td><span class="w">Chapter </span>9</td><td><a href="nor_rom_led.circ" download><code>nor_<wbr>rom_<wbr>led.circ</code></a></td><td>The NOR ROM with a seven-segment display on its data lines, ready to be programmed with digits.</td></tr>
@@ -124,6 +124,8 @@
       <tr><td><span class="w">Chapter </span>14</td><td><a href="register_example.circ" download><code>register_<wbr>example.circ</code></a></td><td>Logisim’s Register with an 8-bit input, an output and a clock.</td></tr>
       <tr><td><span class="w">Chapter </span>14</td><td><a href="shift.circ" download><code>shift.circ</code></a></td><td>A 4-bit number sent over one wire: a shift register at each end.</td></tr>
       <tr><td><span class="w">Chapter </span>14</td><td><a href="ram_idea.circ" download><code>ram_<wbr>idea.circ</code></a></td><td>A memory of eight 8-bit words built from D latches in a grid, with a decoder for the address.</td></tr>
+      <tr><td><span class="w">Chapter </span>14</td><td><a href="Example.circ" download><code>Example.circ</code></a></td><td>Four T flip-flops as a 4-bit counter, as in Figure 14.6, with an enable input: the circuit of an exercise of the chapter. Beside it, an SR latch of two NOR gates and Logisim’s own 2-bit Counter.</td></tr>
+      <tr><td><span class="w">Chapters </span>15, 16</td><td><a href="fsm_with_ROMs.circ" download><code>fsm_<wbr>with_<wbr>ROMs.circ</code></a></td><td>The LED-bar machine of Figure 15.11: a 2-bit register between two ROMs, one holding the transition table and one the output table.</td></tr>
       <tr><td><span class="w">Chapter </span>16</td><td><a href="hex_code_printer.circ" download><code>hex_<wbr>code_<wbr>printer.circ</code></a></td><td>The hex code printer, the main example of the chapter: its datapath and its control unit.</td></tr>
       <tr><td>Appendix B</td><td><a href="freq_sort_example.circ" download><code>freq_<wbr>sort_<wbr>example.circ</code></a></td><td>The datapath of the counting sort. Its controller is not finished: Appendix B gives what is needed and leaves the building to you.</td></tr>
     </table>
